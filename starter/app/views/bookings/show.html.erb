@@ -1,0 +1,53 @@
+<% content_for :title, "Booking #{@booking.reference} | HarborWren" %>
+<% payload = @booking.display_payload %>
+<% total_cents = payload_total_cents(payload, @booking.schema_version) %>
+<% refundable_cents = @booking.status == "cancelled" ? 0 : total_cents %>
+<% if notice.present? %>
+  <p class="flash" data-test="flash"><%= notice %></p>
+<% end %>
+<% if alert.present? %>
+  <p class="flash alert" data-test="flash"><%= alert %></p>
+<% end %>
+
+<section class="card">
+  <p class="eyebrow">HarborWren booking</p>
+  <h1 data-test="booking-reference"><%= @booking.reference %></h1>
+  <p>Status: <span class="pill <%= @booking.status %>" data-test="booking-status"><%= @booking.status %></span></p>
+  <div class="meta-grid">
+    <div class="meta-item"><span class="label">Passenger</span><span class="value" data-test="booking-passenger"><%= @booking.passenger&.display_name || "Unlisted" %> (<%= @booking.passenger&.code || "none" %>)</span></div>
+    <div class="meta-item"><span class="label">Sailing</span><span class="value" data-test="booking-sailing"><%= @booking.sailing&.code || "unknown" %> · <%= @booking.sailing&.route_name || "unresolved route" %></span></div>
+    <div class="meta-item"><span class="label">Total</span><span class="value" data-test="booking-total"><%= money(total_cents) %></span></div>
+    <div class="meta-item"><span class="label">Refundable now</span><span class="value" data-test="booking-refundable"><%= money(refundable_cents) %></span></div>
+  </div>
+  <div class="actions">
+    <% if @booking.status == "held" %>
+      <%= form_with url: confirm_booking_path(@booking.reference), method: :post, local: true do |form| %>
+        <%= hidden_field_tag :operation_id, SecureRandom.uuid %>
+        <button type="submit" data-test="confirm-button">Confirm booking</button>
+      <% end %>
+    <% end %>
+    <% if %w[held confirmed].include?(@booking.status) %>
+      <%= form_with url: cancel_booking_path(@booking.reference), method: :post, local: true do |form| %>
+        <%= hidden_field_tag :operation_id, SecureRandom.uuid %>
+        <button type="submit" class="danger" data-test="cancel-button">Cancel booking</button>
+      <% end %>
+    <% end %>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Journey legs</h2>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>#</th><th>Leg</th><th>Class</th><th>Fare</th></tr></thead>
+      <tbody>
+        <% payload_legs(payload, @booking.schema_version).each do |leg| %>
+          <tr data-test="booking-leg"><td><%= leg[:position] %></td><td><%= leg[:code] %></td><td><%= leg[:fare_class] %></td><td><%= money(leg[:fare_cents]) %></td></tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">Schema version <%= @booking.schema_version %> · currency USD · integer-cent ledger.</p>
+</section>
+
+<p><a href="<%= staff_sailing_path(@booking.sailing_id) if @booking.sailing_id %>">Open sailing manifest</a></p>

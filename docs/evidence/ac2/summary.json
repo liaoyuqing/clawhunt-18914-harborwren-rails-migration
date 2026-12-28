@@ -1,0 +1,33 @@
+{
+  "verifier": "verifier/core/run.rb",
+  "procedure": "Clean copy of repository with reference/solution.patch applied; docker compose project harborwren18914ac2; before each run docker compose down -v --remove-orphans; run with RAILS_ENV=test on a fresh PostgreSQL volume; run 1 core used the seeded fresh test database; run 2 also executed db:drop db:create db:migrate db:seed before the verifier.",
+  "interruption_probe": {
+    "group": "legacy_migration_and_resume",
+    "check": "batch size 2 commits first checkpoint while next batch is blocked",
+    "passed_in_both_runs": true
+  },
+  "runs": [
+    {
+      "run": 1,
+      "fresh_volume": true,
+      "exit_code": 0,
+      "passed": 159,
+      "failed": 0,
+      "groups": 9,
+      "result_json_sha256": "F67F986AD471BFC7D3B6134B110C3CA9C9E30D5C50FE563210C9A75270C1F231",
+      "log": "run1.log"
+    },
+    {
+      "run": 2,
+      "fresh_volume": true,
+      "exit_code": 0,
+      "passed": 159,
+      "failed": 0,
+      "groups": 9,
+      "result_json_sha256": "F67F986AD471BFC7D3B6134B110C3CA9C9E30D5C50FE563210C9A75270C1F231",
+      "log": "run2.log"
+    }
+  ],
+  "hashes_equal": true,
+  "identical_meaningful_output": true
+}

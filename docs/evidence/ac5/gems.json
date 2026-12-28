@@ -1,0 +1,562 @@
+[
+  {
+    "name": "actioncable",
+    "version": "7.2.4",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://rubyonrails.org"
+  },
+  {
+    "name": "actionmailbox",
+    "version": "7.2.4",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://rubyonrails.org"
+  },
+  {
+    "name": "actionmailer",
+    "version": "7.2.4",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://rubyonrails.org"
+  },
+  {
+    "name": "actionpack",
+    "version": "7.2.4",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://rubyonrails.org"
+  },
+  {
+    "name": "actiontext",
+    "version": "7.2.4",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://rubyonrails.org"
+  },
+  {
+    "name": "actionview",
+    "version": "7.2.4",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://rubyonrails.org"
+  },
+  {
+    "name": "activejob",
+    "version": "7.2.4",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://rubyonrails.org"
+  },
+  {
+    "name": "activemodel",
+    "version": "7.2.4",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://rubyonrails.org"
+  },
+  {
+    "name": "activerecord",
+    "version": "7.2.4",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://rubyonrails.org"
+  },
+  {
+    "name": "activestorage",
+    "version": "7.2.4",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://rubyonrails.org"
+  },
+  {
+    "name": "activesupport",
+    "version": "7.2.4",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://rubyonrails.org"
+  },
+  {
+    "name": "base64",
+    "version": "0.3.0",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/base64"
+  },
+  {
+    "name": "benchmark",
+    "version": "0.5.0",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/benchmark"
+  },
+  {
+    "name": "bigdecimal",
+    "version": "4.1.4",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/bigdecimal"
+  },
+  {
+    "name": "builder",
+    "version": "3.3.0",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/rails/builder"
+  },
+  {
+    "name": "bundler",
+    "version": "2.5.22",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://bundler.io"
+  },
+  {
+    "name": "cgi",
+    "version": "0.5.2",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/cgi"
+  },
+  {
+    "name": "concurrent-ruby",
+    "version": "1.3.8",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "http://www.concurrent-ruby.com"
+  },
+  {
+    "name": "connection_pool",
+    "version": "2.5.5",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/mperham/connection_pool"
+  },
+  {
+    "name": "crass",
+    "version": "1.0.10",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/rgrove/crass/"
+  },
+  {
+    "name": "date",
+    "version": "3.7.1",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/date"
+  },
+  {
+    "name": "drb",
+    "version": "2.3.2",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/drb"
+  },
+  {
+    "name": "erb",
+    "version": "6.1.0",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/erb"
+  },
+  {
+    "name": "erubi",
+    "version": "1.13.1",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/jeremyevans/erubi"
+  },
+  {
+    "name": "globalid",
+    "version": "1.5.0",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "http://www.rubyonrails.org"
+  },
+  {
+    "name": "i18n",
+    "version": "1.15.2",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/ruby-i18n/i18n"
+  },
+  {
+    "name": "io-console",
+    "version": "0.9.6",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/io-console"
+  },
+  {
+    "name": "irb",
+    "version": "1.19.0",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/irb"
+  },
+  {
+    "name": "logger",
+    "version": "1.7.0",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/logger"
+  },
+  {
+    "name": "loofah",
+    "version": "2.25.3",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/flavorjones/loofah"
+  },
+  {
+    "name": "mail",
+    "version": "2.9.1",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/mikel/mail"
+  },
+  {
+    "name": "marcel",
+    "version": "1.2.1",
+    "licenses": [
+      "MIT",
+      "Apache-2.0"
+    ],
+    "homepage": "https://github.com/rails/marcel"
+  },
+  {
+    "name": "mini_mime",
+    "version": "1.1.5",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/discourse/mini_mime"
+  },
+  {
+    "name": "minitest",
+    "version": "5.27.0",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://minite.st/"
+  },
+  {
+    "name": "net-imap",
+    "version": "0.7.0",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/net-imap"
+  },
+  {
+    "name": "net-pop",
+    "version": "0.1.2",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/net-pop"
+  },
+  {
+    "name": "net-protocol",
+    "version": "0.4.0",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/net-protocol"
+  },
+  {
+    "name": "net-smtp",
+    "version": "0.5.2",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/net-smtp"
+  },
+  {
+    "name": "nio4r",
+    "version": "2.8.1",
+    "licenses": [
+      "MIT",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/socketry/nio4r"
+  },
+  {
+    "name": "nokogiri",
+    "version": "1.20.0",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://nokogiri.org"
+  },
+  {
+    "name": "pg",
+    "version": "1.7.1",
+    "licenses": [
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ged/ruby-pg"
+  },
+  {
+    "name": "pp",
+    "version": "0.6.4",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/pp"
+  },
+  {
+    "name": "prettyprint",
+    "version": "0.2.1",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/prettyprint"
+  },
+  {
+    "name": "prism",
+    "version": "2.3.0",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/ruby/prism"
+  },
+  {
+    "name": "puma",
+    "version": "8.2.1",
+    "licenses": [
+      "BSD-3-Clause"
+    ],
+    "homepage": "https://puma.io"
+  },
+  {
+    "name": "racc",
+    "version": "1.8.1",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/racc"
+  },
+  {
+    "name": "rack",
+    "version": "3.2.9",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/rack/rack"
+  },
+  {
+    "name": "rack-session",
+    "version": "2.1.2",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/rack/rack-session"
+  },
+  {
+    "name": "rack-test",
+    "version": "2.3.0",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/rack/rack-test"
+  },
+  {
+    "name": "rackup",
+    "version": "2.3.1",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/rack/rackup"
+  },
+  {
+    "name": "rails",
+    "version": "7.2.4",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://rubyonrails.org"
+  },
+  {
+    "name": "rails-dom-testing",
+    "version": "2.3.0",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/rails/rails-dom-testing"
+  },
+  {
+    "name": "rails-html-sanitizer",
+    "version": "1.7.2",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/rails/rails-html-sanitizer"
+  },
+  {
+    "name": "railties",
+    "version": "7.2.4",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://rubyonrails.org"
+  },
+  {
+    "name": "rake",
+    "version": "13.4.2",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/ruby/rake"
+  },
+  {
+    "name": "rbs",
+    "version": "4.4.1",
+    "licenses": [
+      "BSD-2-Clause",
+      "Ruby"
+    ],
+    "homepage": "https://github.com/ruby/rbs"
+  },
+  {
+    "name": "rdoc",
+    "version": "8.2.0",
+    "licenses": [
+      "Ruby",
+      "GPL-2.0-only"
+    ],
+    "homepage": "https://ruby.github.io/rdoc"
+  },
+  {
+    "name": "reline",
+    "version": "0.8.0",
+    "licenses": [
+      "Ruby"
+    ],
+    "homepage": "https://github.com/ruby/reline"
+  },
+  {
+    "name": "securerandom",
+    "version": "0.4.1",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/securerandom"
+  },
+  {
+    "name": "thor",
+    "version": "1.5.0",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/rails/thor"
+  },
+  {
+    "name": "timeout",
+    "version": "0.6.1",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/timeout"
+  },
+  {
+    "name": "tsort",
+    "version": "0.2.0",
+    "licenses": [
+      "Ruby",
+      "BSD-2-Clause"
+    ],
+    "homepage": "https://github.com/ruby/tsort"
+  },
+  {
+    "name": "tzinfo",
+    "version": "2.0.6",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://tzinfo.github.io"
+  },
+  {
+    "name": "useragent",
+    "version": "0.16.11",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/gshutler/useragent"
+  },
+  {
+    "name": "websocket-driver",
+    "version": "0.9.2",
+    "licenses": [
+      "Apache-2.0"
+    ],
+    "homepage": "https://github.com/faye/websocket-driver-ruby"
+  },
+  {
+    "name": "websocket-extensions",
+    "version": "0.3.0",
+    "licenses": [
+      "Apache-2.0"
+    ],
+    "homepage": "https://github.com/faye/websocket-extensions-ruby"
+  },
+  {
+    "name": "zeitwerk",
+    "version": "2.8.4",
+    "licenses": [
+      "MIT"
+    ],
+    "homepage": "https://github.com/fxn/zeitwerk"
+  }
+]

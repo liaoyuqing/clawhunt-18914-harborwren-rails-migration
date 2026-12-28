@@ -1,0 +1,16 @@
+verifier/ui/node_modules/
+starter/log/*.log
+starter/tmp/cache/
+starter/tmp/local_secret.txt
+starter/tmp/pids/server.pid
+starter/tmp/pids/*.pid
+starter/tmp/restart.txt
+starter/tmp/sockets/
+starter/tmp/storage/
+starter/storage/
+verifier/ui/test-results/
+*.log
+!docs/evidence/**/*.log
+!starter/log/.keep
+!starter/tmp/.keep
+!starter/tmp/pids/.keep

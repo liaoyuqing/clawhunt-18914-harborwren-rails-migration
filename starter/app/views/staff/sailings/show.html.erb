@@ -1,0 +1,30 @@
+<% content_for :title, "Sailing #{@sailing.code} | HarborWren staff" %>
+<p class="eyebrow">Staff manifest</p>
+<h1 data-test="sailing-code"><%= @sailing.code %></h1>
+<p class="muted"><%= @sailing.route_name %> · departs <%= @sailing.departs_at.utc.strftime("%Y-%m-%d %H:%M UTC") %></p>
+<% remaining = @sailing.capacity - @sailing.seats_taken %>
+<div class="stats">
+  <div class="stat"><span class="label">Capacity</span><strong data-test="seats-capacity"><%= @sailing.capacity %></strong></div>
+  <div class="stat"><span class="label">Seats remaining</span><strong data-test="seats-remaining"><%= remaining %></strong></div>
+  <div class="stat"><span class="label">Held</span><strong data-test="orders-held"><%= @status_counts.fetch("held", 0) %></strong></div>
+  <div class="stat"><span class="label">Confirmed</span><strong data-test="orders-confirmed"><%= @status_counts.fetch("confirmed", 0) %></strong></div>
+</div>
+<section class="card">
+  <h2>Orders on this sailing</h2>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Reference</th><th>Passenger</th><th>Status</th><th>Total</th></tr></thead>
+      <tbody>
+        <% @bookings.each do |booking| %>
+          <tr data-test="sailing-booking-row" data-reference="<%= booking.reference %>">
+            <td><a href="<%= booking_path(booking.reference) %>"><%= booking.reference %></a></td>
+            <td><%= booking.passenger&.display_name || "Unlisted" %></td>
+            <td><%= booking.status %></td>
+            <td><%= money(payload_total_cents(booking.display_payload, booking.schema_version)) %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</section>
+<p><a href="<%= staff_settlement_path(@sailing.id) %>">Open settlement ledger</a></p>

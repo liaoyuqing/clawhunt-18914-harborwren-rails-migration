@@ -1,0 +1,1267 @@
+diff --git a/starter/app/controllers/api/v1/bookings_controller.rb b/starter/app/controllers/api/v1/bookings_controller.rb
+index 48a52bc..c73f06e 100644
+--- a/starter/app/controllers/api/v1/bookings_controller.rb
++++ b/starter/app/controllers/api/v1/bookings_controller.rb
+@@ -5,71 +5,43 @@ module Api
+       rescue_from ActiveRecord::RecordNotFound, with: :not_found
+ 
+       def show
+-        booking = Booking.find_by!(reference: params[:reference])
+-        render json: booking_json(booking)
++        order = TicketOrder.find_by(reference: params[:reference])
++        return render json: booking_json(order) if order
++        legacy = Booking.find_by!(reference: params[:reference])
++        render json: { reference: legacy.reference, schema_version: legacy.schema_version, status: legacy.status, payload: legacy.display_payload }
+       end
+ 
+       def create
+         body = request.request_parameters
+-        version = Integer(body["schema_version"], exception: false)
+-        return render_error(422, "invalid_schema_version") unless [0, 1].include?(version)
+-        payload = body["payload"]
+-        return render_error(422, "payload_required") unless payload.is_a?(Hash)
+-
+-        status = payload["status"].presence || "held"
+-        return render_error(422, "invalid_status") unless Booking::STATUSES.include?(status)
+-        codes = extract_codes(payload, version)
+-        passenger = Passenger.find_by(code: codes[:passenger])
+-        sailing = Sailing.find_by(code: codes[:sailing])
+-        return render_error(422, "unknown_passenger") unless passenger
+-        return render_error(422, "unknown_sailing") unless sailing
+-
+-        reference = body["reference"].presence || "HW-NEW-#{SecureRandom.hex(3).upcase}"
+-        return render_error(409, "duplicate_reference") if Booking.exists?(reference: reference)
+-
+-        adjusted = payload.deep_dup
+-        adjusted["status"] = status
+-        adjusted["total"] = format("%d.%02d", *cents_parts(legacy_quoted_total(adjusted, version))) if version == 0
+-        adjusted["total_cents"] = legacy_quoted_total(adjusted, version) if version == 1
+-
+-        booking = nil
+-        ActiveRecord::Base.transaction do
+-          booking = Booking.create!(reference: reference, schema_version: version, status: status,
+-            passenger: passenger, sailing: sailing, payload: adjusted)
+-          sailing.increment!(:seats_taken) if %w[held confirmed].include?(status)
+-        end
+-        render json: booking_json(booking), status: :created
++        reference = body["reference"].presence || "HW-#{SecureRandom.hex(4).upcase}"
++        order = Ticketing::OrderCreator.call(reference: reference, version: body["schema_version"], payload: body["payload"])
++        render json: booking_json(order).merge(pricing: Ticketing::FareCalculator.for_order(order).to_h), status: :created
++      rescue Ticketing::InvalidInput => e
++        render_error(%w[duplicate_reference sailing_full].include?(e.code) ? 409 : 422, e.code)
+       end
+ 
+-      private
+-
+-      def extract_codes(payload, version)
+-        if version == 0
+-          { passenger: payload.dig("passenger", "code"), sailing: payload.dig("sailing", "code") }
+-        else
+-          { passenger: payload["passenger_code"], sailing: payload["sailing_code"] }
+-        end
++      def confirm
++        transition("confirm")
+       end
+ 
+-      # Controller-local pricing with floating-point rounding; the callback uses another formula.
+-      def legacy_quoted_total(payload, version)
+-        legs = version == 0 ? Array(payload.dig("ticket", "legs")) : Array(payload["segments"])
+-        base = legs.sum { |leg| version == 0 ? (leg["fare"].to_f * 100).round : leg["fare_cents"].to_i }
+-        percent = payload.dig("discount", "percent").to_i
+-        base - (base * percent / 100.0).round
++      def cancel
++        transition("cancel")
+       end
+ 
+-      def cents_parts(cents)
+-        [cents / 100, cents % 100]
++      private
++
++      def transition(action)
++        body = request.request_parameters
++        result = Ticketing::OrderAction.call(reference: params[:reference], action: action, operation_id: body["operation_id"])
++        render json: result
++      rescue Ticketing::Conflict => e
++        render_error(409, e.code)
++      rescue Ticketing::InvalidInput => e
++        render_error(422, e.code)
+       end
+ 
+-      def booking_json(booking)
+-        {
+-          reference: booking.reference,
+-          schema_version: booking.schema_version,
+-          status: booking.status,
+-          payload: booking.display_payload
+-        }
++      def booking_json(order)
++        { reference: order.reference, schema_version: order.schema_version, status: order.status, payload: Ticketing::LegacyPayloadAdapter.for(order) }
+       end
+ 
+       def not_found
+diff --git a/starter/app/controllers/bookings_controller.rb b/starter/app/controllers/bookings_controller.rb
+index 9c0ae8d..6eb0667 100644
+--- a/starter/app/controllers/bookings_controller.rb
++++ b/starter/app/controllers/bookings_controller.rb
+@@ -1,34 +1,27 @@
+ class BookingsController < ApplicationController
+-  before_action :load_booking
+-
+   def show
++    @order = TicketOrder.find_by!(reference: params[:reference])
++    @payload = Ticketing::LegacyPayloadAdapter.for(@order)
++    @pricing = Ticketing::FareCalculator.for_order(@order)
+   end
+ 
+   def confirm
+-    case @booking.status
+-    when "held"
+-      @booking.update!(status: "confirmed")
+-      redirect_to booking_path(@booking.reference), notice: "Booking confirmed."
+-    when "confirmed"
+-      redirect_to booking_path(@booking.reference), notice: "Booking already confirmed."
+-    else
+-      redirect_to booking_path(@booking.reference), alert: "Cancelled bookings cannot be confirmed."
+-    end
++    perform_action("confirm", "Booking confirmed.")
+   end
+ 
+   def cancel
+-    if %w[held confirmed].include?(@booking.status)
+-      @booking.update!(status: "cancelled")
+-      @booking.sailing&.decrement!(:seats_taken)
+-      redirect_to booking_path(@booking.reference), notice: "Booking cancelled."
+-    else
+-      redirect_to booking_path(@booking.reference), alert: "Booking is already cancelled."
+-    end
++    perform_action("cancel", "Booking cancelled.")
+   end
+ 
+   private
+ 
+-  def load_booking
+-    @booking = Booking.find_by!(reference: params[:reference])
++  def perform_action(action, notice)
++    operation_id = params[:operation_id].presence || SecureRandom.uuid
++    Ticketing::OrderAction.call(reference: params[:reference], action: action, operation_id: operation_id)
++    redirect_to booking_path(params[:reference]), notice: notice
++  rescue Ticketing::Conflict => e
++    redirect_to booking_path(params[:reference]), alert: "Booking not changed: #{e.code}."
++  rescue Ticketing::InvalidInput => e
++    redirect_to booking_path(params[:reference]), alert: "Booking not changed: #{e.code}."
+   end
+ end
+diff --git a/starter/app/controllers/staff/sailings_controller.rb b/starter/app/controllers/staff/sailings_controller.rb
+index a5c0cb3..3512048 100644
+--- a/starter/app/controllers/staff/sailings_controller.rb
++++ b/starter/app/controllers/staff/sailings_controller.rb
+@@ -2,8 +2,10 @@ module Staff
+   class SailingsController < ApplicationController
+     def show
+       @sailing = Sailing.find(params[:id])
+-      @bookings = @sailing.bookings.order(:reference).to_a
+-      @status_counts = @bookings.group_by(&:status).transform_values(&:size)
++      @orders = TicketOrder.where(sailing_id: @sailing.id).includes(:passenger).order(:reference).to_a
++      @status_counts = @orders.group_by(&:status).transform_values(&:size)
++      @seats_used = @orders.count { |order| %w[held confirmed].include?(order.status) }
++      @remaining = @sailing.capacity - @seats_used
+     end
+   end
+ end
+diff --git a/starter/app/controllers/staff/settlements_controller.rb b/starter/app/controllers/staff/settlements_controller.rb
+index 3c8f6ae..93faa89 100644
+--- a/starter/app/controllers/staff/settlements_controller.rb
++++ b/starter/app/controllers/staff/settlements_controller.rb
+@@ -2,8 +2,12 @@ module Staff
+   class SettlementsController < ApplicationController
+     def show
+       @sailing = Sailing.find(params[:sailing_id])
+-      @entries = LedgerEntry.joins(:booking).where(bookings: { sailing_id: @sailing.id }).includes(:booking).order(:id)
+-      @net_cents = @entries.sum(&:amount_cents)
++      @postings = SettlementPosting.joins(:ticket_order)
++        .where(ticket_orders: { sailing_id: @sailing.id })
++        .includes(:ticket_order)
++        .order(:id)
++        .to_a
++      @net_cents = @postings.sum(&:amount_cents)
+     end
+   end
+ end
+diff --git a/starter/app/models/fare_component.rb b/starter/app/models/fare_component.rb
+new file mode 100644
+index 0000000..eed8b03
+--- /dev/null
++++ b/starter/app/models/fare_component.rb
+@@ -0,0 +1,3 @@
++class FareComponent < ApplicationRecord
++  belongs_to :ticket_order
++end
+diff --git a/starter/app/models/migration_issue.rb b/starter/app/models/migration_issue.rb
+new file mode 100644
+index 0000000..551fca6
+--- /dev/null
++++ b/starter/app/models/migration_issue.rb
+@@ -0,0 +1,3 @@
++class MigrationIssue < ApplicationRecord
++  belongs_to :legacy_booking, class_name: "Booking"
++end
+diff --git a/starter/app/models/migration_run.rb b/starter/app/models/migration_run.rb
+new file mode 100644
+index 0000000..e0a2256
+--- /dev/null
++++ b/starter/app/models/migration_run.rb
+@@ -0,0 +1,2 @@
++class MigrationRun < ApplicationRecord
++end
+diff --git a/starter/app/models/settlement_posting.rb b/starter/app/models/settlement_posting.rb
+new file mode 100644
+index 0000000..836cb2f
+--- /dev/null
++++ b/starter/app/models/settlement_posting.rb
+@@ -0,0 +1,3 @@
++class SettlementPosting < ApplicationRecord
++  belongs_to :ticket_order
++end
+diff --git a/starter/app/models/ticket_leg.rb b/starter/app/models/ticket_leg.rb
+new file mode 100644
+index 0000000..e38811c
+--- /dev/null
++++ b/starter/app/models/ticket_leg.rb
+@@ -0,0 +1,3 @@
++class TicketLeg < ApplicationRecord
++  belongs_to :ticket_order
++end
+diff --git a/starter/app/models/ticket_order.rb b/starter/app/models/ticket_order.rb
+new file mode 100644
+index 0000000..2504f95
+--- /dev/null
++++ b/starter/app/models/ticket_order.rb
+@@ -0,0 +1,13 @@
++class TicketOrder < ApplicationRecord
++  belongs_to :passenger
++  belongs_to :sailing
++  belongs_to :legacy_booking, optional: true, class_name: "Booking"
++  has_many :ticket_legs, -> { order(:position) }, dependent: :destroy
++  has_many :fare_components, dependent: :destroy
++  has_many :settlement_postings, dependent: :destroy
++
++  validates :reference, presence: true, uniqueness: true
++  validates :status, inclusion: { in: %w[held confirmed cancelled] }
++  validates :schema_version, inclusion: { in: [0, 1] }
++  validates :currency, inclusion: { in: %w[USD] }
++end
+diff --git a/starter/app/services/ticketing/conflict.rb b/starter/app/services/ticketing/conflict.rb
+new file mode 100644
+index 0000000..0a48cb9
+--- /dev/null
++++ b/starter/app/services/ticketing/conflict.rb
+@@ -0,0 +1,10 @@
++module Ticketing
++  class Conflict < StandardError
++    attr_reader :code
++
++    def initialize(code, message = nil)
++      @code = code
++      super(message || code)
++    end
++  end
++end
+diff --git a/starter/app/services/ticketing/fare_calculator.rb b/starter/app/services/ticketing/fare_calculator.rb
+new file mode 100644
+index 0000000..63558f5
+--- /dev/null
++++ b/starter/app/services/ticketing/fare_calculator.rb
+@@ -0,0 +1,32 @@
++module Ticketing
++  # Pure integer-cent pricing. No ActiveRecord dependency.
++  class FareCalculator
++    Result = Struct.new(:base_cents, :discount_cents, :total_cents, :refundable_cents, keyword_init: true) do
++      def to_h
++        { base_cents: base_cents, discount_cents: discount_cents, total_cents: total_cents, refundable_cents: refundable_cents }
++      end
++    end
++
++    class << self
++      def calculate(legs:, discount_percent:, status:)
++        percent = Integer(discount_percent)
++        raise ArgumentError, "discount_percent out of range" unless percent.between?(0, 100)
++        base = Array(legs).sum { |leg| fare_cents_of(leg) }
++        discount = (base * percent) / 100
++        total = base - discount
++        refundable = status.to_s == "cancelled" ? 0 : total
++        Result.new(base_cents: base, discount_cents: discount, total_cents: total, refundable_cents: refundable)
++      end
++
++      def for_order(order)
++        calculate(legs: order.ticket_legs, discount_percent: order.discount_percent, status: order.status)
++      end
++
++      private
++
++      def fare_cents_of(leg)
++        leg.is_a?(Hash) ? (leg[:fare_cents] || leg["fare_cents"]).to_i : leg.fare_cents.to_i
++      end
++    end
++  end
++end
+diff --git a/starter/app/services/ticketing/invalid_input.rb b/starter/app/services/ticketing/invalid_input.rb
+new file mode 100644
+index 0000000..93c4a4c
+--- /dev/null
++++ b/starter/app/services/ticketing/invalid_input.rb
+@@ -0,0 +1,10 @@
++module Ticketing
++  class InvalidInput < StandardError
++    attr_reader :code
++
++    def initialize(code, message = nil)
++      @code = code
++      super(message || code)
++    end
++  end
++end
+diff --git a/starter/app/services/ticketing/invalid_payload.rb b/starter/app/services/ticketing/invalid_payload.rb
+new file mode 100644
+index 0000000..c55fd92
+--- /dev/null
++++ b/starter/app/services/ticketing/invalid_payload.rb
+@@ -0,0 +1,10 @@
++module Ticketing
++  class InvalidPayload < StandardError
++    attr_reader :reason_code
++
++    def initialize(reason_code, detail)
++      @reason_code = reason_code
++      super(detail)
++    end
++  end
++end
+diff --git a/starter/app/services/ticketing/legacy_migrator.rb b/starter/app/services/ticketing/legacy_migrator.rb
+new file mode 100644
+index 0000000..d89d27c
+--- /dev/null
++++ b/starter/app/services/ticketing/legacy_migrator.rb
+@@ -0,0 +1,102 @@
++module Ticketing
++  class LegacyMigrator
++    NAME = "legacy_bookings".freeze
++
++    def initialize(batch_size: 200)
++      @batch_size = [Integer(batch_size), 1].max
++    end
++
++    def call
++      run = MigrationRun.find_or_create_by!(name: NAME) do |record|
++        record.cursor = 0
++        record.migrated_count = 0
++        record.issue_count = 0
++        record.status = "in_progress"
++      end
++      processed = 0
++      batches = 0
++      loop do
++        ids = Booking.where("id > ?", run.cursor).order(:id).limit(@batch_size).pluck(:id)
++        break if ids.empty?
++        migrate_batch(ids, run)
++        processed += ids.size
++        batches += 1
++      end
++      run.reload
++      run.update!(
++        status: "completed",
++        migrated_count: TicketOrder.where.not(legacy_booking_id: nil).count,
++        issue_count: MigrationIssue.count
++      )
++      {
++        ok: true, batch_size: @batch_size, processed: processed, batches: batches,
++        cursor: run.cursor, migrated_count: run.migrated_count, issue_count: run.issue_count, status: run.status
++      }
++    end
++
++    private
++
++    def migrate_batch(ids, run)
++      MigrationRun.transaction do
++        run.lock!
++        bookings = Booking.where(id: ids).order(:id).to_a
++        bookings.each do |booking|
++          next if TicketOrder.exists?(legacy_booking_id: booking.id) || MigrationIssue.exists?(legacy_booking_id: booking.id)
++          error = nil
++          begin
++            MigrationRun.transaction(requires_new: true) do
++              migrate_one!(booking)
++            end
++          rescue InvalidPayload => e
++            error = [e.reason_code, e.message]
++          rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, ActiveRecord::StatementInvalid, ActiveRecord::CheckViolation => e
++            error = ["constraint_violation", e.message.to_s[0, 700]]
++          end
++        end
++        run.update!(
++          cursor: bookings.last.id,
++          migrated_count: TicketOrder.where.not(legacy_booking_id: nil).count,
++          issue_count: MigrationIssue.count,
++          status: "in_progress"
++        )
++      end
++    end
++
++    def migrate_one!(booking)
++      version = booking.schema_version
++      raise InvalidPayload.new("unknown_schema_version", "legacy schema_version=#{version.inspect}") unless [0, 1].include?(version)
++      data = source_data(booking)
++      parsed = PayloadParser.parse(data, version)
++      passenger = Passenger.find_by(code: parsed.passenger_code)
++      raise InvalidPayload.new("unknown_passenger", "passenger code #{parsed.passenger_code.inspect} not found") unless passenger
++      sailing = Sailing.find_by(code: parsed.sailing_code)
++      raise InvalidPayload.new("unknown_sailing", "sailing code #{parsed.sailing_code.inspect} not found") unless sailing
++      pricing = FareCalculator.calculate(legs: parsed.legs, discount_percent: parsed.discount_percent, status: parsed.status)
++      if parsed.total_cents != pricing.total_cents
++        raise InvalidPayload.new("amount_mismatch", "payload total #{parsed.total_cents} differs from computed #{pricing.total_cents}")
++      end
++      order = TicketOrder.create!(
++        reference: booking.reference, schema_version: version, status: parsed.status,
++        passenger: passenger, sailing: sailing, legacy_booking: booking,
++        base_cents: pricing.base_cents, discount_cents: pricing.discount_cents, total_cents: pricing.total_cents,
++        discount_code: parsed.discount_code, discount_percent: parsed.discount_percent, currency: parsed.currency
++      )
++      order.fare_components.create!(kind: "base", amount_cents: pricing.base_cents)
++      order.fare_components.create!(kind: "discount", amount_cents: pricing.discount_cents)
++      if %w[confirmed cancelled].include?(parsed.status)
++        order.settlement_postings.create!(operation_id: "legacy-confirm:#{booking.id}", kind: "confirm", amount_cents: order.total_cents, currency: "USD")
++      end
++      if parsed.status == "cancelled"
++        order.settlement_postings.create!(operation_id: "legacy-cancel:#{booking.id}", kind: "cancel", amount_cents: -order.total_cents, currency: "USD")
++      end
++      order
++    end
++
++    def source_data(booking)
++      return booking.payload if booking.raw_payload.blank?
++      JSON.parse(booking.raw_payload)
++    rescue JSON::ParserError => e
++      raise InvalidPayload.new("invalid_json", "malformed JSON: #{e.message.to_s[0, 240]}")
++    end
++  end
++end
+diff --git a/starter/app/services/ticketing/legacy_payload_adapter.rb b/starter/app/services/ticketing/legacy_payload_adapter.rb
+new file mode 100644
+index 0000000..ad067cd
+--- /dev/null
++++ b/starter/app/services/ticketing/legacy_payload_adapter.rb
+@@ -0,0 +1,49 @@
++module Ticketing
++  # Rebuilds the legacy response shape from normalized rows without re-pricing.
++  class LegacyPayloadAdapter
++    class << self
++      def for(order)
++        legs = order.ticket_legs.sort_by(&:position)
++        order.schema_version == 0 ? payload_v0(order, legs) : payload_v1(order, legs)
++      end
++
++      private
++
++      def payload_v0(order, legs)
++        {
++          "schema_version" => 0,
++          "passenger" => { "code" => order.passenger.code, "name" => order.passenger.display_name },
++          "sailing" => { "code" => order.sailing.code, "route" => order.sailing.route_name },
++          "ticket" => {
++            "legs" => legs.map do |leg|
++              { "segment" => leg.code, "fare" => format_cents(leg.fare_cents), "class" => leg.fare_class }
++            end
++          },
++          "discount" => { "type" => order.discount_code, "percent" => order.discount_percent },
++          "total" => format_cents(order.total_cents),
++          "status" => order.status
++        }
++      end
++
++      def payload_v1(order, legs)
++        {
++          "schema_version" => 1,
++          "passenger_code" => order.passenger.code,
++          "passenger_name" => order.passenger.display_name,
++          "sailing_code" => order.sailing.code,
++          "segments" => legs.map do |leg|
++            { "code" => leg.code, "fare_cents" => leg.fare_cents, "fare_class" => leg.fare_class }
++          end,
++          "discount" => { "kind" => order.discount_code, "percent" => order.discount_percent },
++          "currency" => order.currency,
++          "total_cents" => order.total_cents,
++          "status" => order.status
++        }
++      end
++
++      def format_cents(cents)
++        format("%d.%02d", cents / 100, cents % 100)
++      end
++    end
++  end
++end
+diff --git a/starter/app/services/ticketing/order_action.rb b/starter/app/services/ticketing/order_action.rb
+new file mode 100644
+index 0000000..9740b5b
+--- /dev/null
++++ b/starter/app/services/ticketing/order_action.rb
+@@ -0,0 +1,53 @@
++module Ticketing
++  class OrderAction
++    class << self
++      def call(reference:, action:, operation_id:)
++        action = action.to_s
++        raise InvalidInput.new("invalid_action") unless %w[confirm cancel].include?(action)
++        unless operation_id.is_a?(String) && !operation_id.strip.empty? && operation_id.length <= 120
++          raise InvalidInput.new("invalid_operation_id")
++        end
++
++        result = nil
++        TicketOrder.transaction do
++          order = TicketOrder.lock.find_by!(reference: reference)
++          posting = nil
++          replayed = false
++          if action == "confirm"
++            case order.status
++            when "held"
++              posting = order.settlement_postings.create!(operation_id: operation_id, kind: "confirm", amount_cents: order.total_cents, currency: order.currency)
++              order.update!(status: "confirmed")
++            when "confirmed"
++              posting = order.settlement_postings.find_by(kind: "confirm", operation_id: operation_id)
++              raise Conflict.new("already_confirmed") unless posting
++              replayed = true
++            else
++              raise Conflict.new("cancelled")
++            end
++          else
++            case order.status
++            when "confirmed"
++              posting = order.settlement_postings.create!(operation_id: operation_id, kind: "cancel", amount_cents: -order.total_cents, currency: order.currency)
++              order.update!(status: "cancelled")
++            when "cancelled"
++              posting = order.settlement_postings.find_by(kind: "cancel", operation_id: operation_id)
++              raise Conflict.new("already_cancelled") unless posting
++              replayed = true
++            else
++              raise Conflict.new("not_confirmed")
++            end
++          end
++          pricing = FareCalculator.for_order(order)
++          result = {
++            reference: order.reference, action: action, status: order.status, operation_id: operation_id,
++            pricing: pricing.to_h, refunded_cents: action == "cancel" ? order.total_cents : 0,
++            posting: { kind: posting.kind, operation_id: posting.operation_id, amount_cents: posting.amount_cents },
++            replayed: replayed
++          }
++        end
++        result
++      end
++    end
++  end
++end
+diff --git a/starter/app/services/ticketing/order_creator.rb b/starter/app/services/ticketing/order_creator.rb
+new file mode 100644
+index 0000000..36a7a54
+--- /dev/null
++++ b/starter/app/services/ticketing/order_creator.rb
+@@ -0,0 +1,43 @@
++module Ticketing
++  class OrderCreator
++    class << self
++      def call(reference:, version:, payload:)
++        version = Integer(version, exception: false)
++        raise InvalidInput.new("invalid_schema_version") unless [0, 1].include?(version)
++        reference = reference.to_s
++        raise InvalidInput.new("invalid_reference") unless reference.match?(/\A[A-Z0-9][A-Z0-9-]{2,39}\z/)
++        parsed = PayloadParser.parse(payload, version)
++        raise InvalidInput.new("invalid_status", "new orders must start held") unless parsed.status == "held"
++        passenger = Passenger.find_by(code: parsed.passenger_code)
++        raise InvalidInput.new("unknown_passenger") unless passenger
++        sailing = Sailing.find_by(code: parsed.sailing_code)
++        raise InvalidInput.new("unknown_sailing") unless sailing
++        raise InvalidInput.new("duplicate_reference") if TicketOrder.exists?(reference: reference) || Booking.exists?(reference: reference)
++
++        pricing = FareCalculator.calculate(legs: parsed.legs, discount_percent: parsed.discount_percent, status: "held")
++        order = nil
++        TicketOrder.transaction do
++          sailing.lock!
++          active_orders = TicketOrder.where(sailing_id: sailing.id, status: %w[held confirmed]).count
++          raise InvalidInput.new("sailing_full") if active_orders >= sailing.capacity
++          order = TicketOrder.create!(
++            reference: reference, schema_version: version, status: "held",
++            passenger: passenger, sailing: sailing, legacy_booking: nil,
++            base_cents: pricing.base_cents, discount_cents: pricing.discount_cents, total_cents: pricing.total_cents,
++            discount_code: parsed.discount_code, discount_percent: parsed.discount_percent, currency: "USD"
++          )
++          parsed.legs.each_with_index do |leg, index|
++            order.ticket_legs.create!(position: index + 1, code: leg[:code], fare_class: leg[:fare_class], fare_cents: leg[:fare_cents])
++          end
++          order.fare_components.create!(kind: "base", amount_cents: pricing.base_cents)
++          order.fare_components.create!(kind: "discount", amount_cents: pricing.discount_cents)
++        end
++        order
++      rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid
++        raise InvalidInput.new("duplicate_reference")
++      rescue InvalidPayload => e
++        raise InvalidInput.new(e.reason_code, e.message)
++      end
++    end
++  end
++end
+diff --git a/starter/app/services/ticketing/payload_parser.rb b/starter/app/services/ticketing/payload_parser.rb
+new file mode 100644
+index 0000000..3974dac
+--- /dev/null
++++ b/starter/app/services/ticketing/payload_parser.rb
+@@ -0,0 +1,105 @@
++module Ticketing
++  class PayloadParser
++    Parsed = Struct.new(:schema_version, :passenger_code, :passenger_name, :sailing_code, :sailing_route,
++      :legs, :discount_code, :discount_percent, :total_cents, :currency, :status, keyword_init: true)
++
++    def self.parse(data, version)
++      new(data, version).parse
++    end
++
++    def initialize(data, version)
++      @data = data
++      @version = version
++    end
++
++    def parse
++      raise InvalidPayload.new("malformed_payload", "payload must be a JSON object") unless @data.is_a?(Hash)
++      declared = @data["schema_version"]
++      if !declared.nil? && declared != @version
++        raise InvalidPayload.new("schema_version_mismatch", "column version #{@version} differs from payload version #{declared.inspect}")
++      end
++      @version == 0 ? parse_v0 : parse_v1
++    end
++
++    private
++
++    def parse_v0
++      passenger = @data["passenger"]
++      sailing = @data["sailing"]
++      ticket = @data["ticket"]
++      raise InvalidPayload.new("malformed_payload", "v0 payload needs passenger, sailing and ticket objects") unless passenger.is_a?(Hash) && sailing.is_a?(Hash) && ticket.is_a?(Hash)
++      passenger_code = required_text(passenger["code"], "malformed_payload", "passenger.code")
++      passenger_name = required_text(passenger["name"], "malformed_payload", "passenger.name")
++      sailing_code = required_text(sailing["code"], "malformed_payload", "sailing.code")
++      sailing_route = required_text(sailing["route"], "malformed_payload", "sailing.route")
++      raw_legs = ticket["legs"]
++      raise InvalidPayload.new("missing_legs", "ticket.legs is empty or absent") unless raw_legs.is_a?(Array) && raw_legs.any?
++      legs = raw_legs.each_with_index.map do |leg, index|
++        raise InvalidPayload.new("invalid_leg", "leg #{index + 1} must be an object") unless leg.is_a?(Hash)
++        code = required_text(leg["segment"], "invalid_leg", "leg #{index + 1} segment")
++        fare_class = required_text(leg["class"], "invalid_leg", "leg #{index + 1} class")
++        fare = leg["fare"]
++        raise InvalidPayload.new("invalid_amount", "leg #{index + 1} fare must be a non-negative decimal string") unless fare.is_a?(String) && fare.match?(/\A\d+\.\d{2}\z/)
++        { code: code, fare_class: fare_class, fare_cents: decimal_text_to_cents(fare) }
++      end
++      discount = @data["discount"]
++      raise InvalidPayload.new("invalid_discount", "discount object is required") unless discount.is_a?(Hash)
++      discount_code = required_text(discount["type"], "invalid_discount", "discount.type")
++      discount_percent = integer_in_range(discount["percent"], 0, 100, "invalid_discount")
++      total_text = @data["total"]
++      raise InvalidPayload.new("invalid_amount", "total must be a non-negative decimal string") unless total_text.is_a?(String) && total_text.match?(/\A\d+\.\d{2}\z/)
++      status = valid_status(@data["status"])
++      Parsed.new(schema_version: 0, passenger_code: passenger_code, passenger_name: passenger_name,
++        sailing_code: sailing_code, sailing_route: sailing_route, legs: legs, discount_code: discount_code,
++        discount_percent: discount_percent, total_cents: decimal_text_to_cents(total_text), currency: "USD", status: status)
++    end
++
++    def parse_v1
++      passenger_code = required_text(@data["passenger_code"], "malformed_payload", "passenger_code")
++      passenger_name = required_text(@data["passenger_name"], "malformed_payload", "passenger_name")
++      sailing_code = required_text(@data["sailing_code"], "malformed_payload", "sailing_code")
++      raw_segments = @data["segments"]
++      raise InvalidPayload.new("missing_legs", "segments is empty or absent") unless raw_segments.is_a?(Array) && raw_segments.any?
++      legs = raw_segments.each_with_index.map do |segment, index|
++        raise InvalidPayload.new("invalid_leg", "segment #{index + 1} must be an object") unless segment.is_a?(Hash)
++        code = required_text(segment["code"], "invalid_leg", "segment #{index + 1} code")
++        fare_class = required_text(segment["fare_class"], "invalid_leg", "segment #{index + 1} fare_class")
++        fare_cents = segment["fare_cents"]
++        raise InvalidPayload.new("invalid_amount", "segment #{index + 1} fare_cents must be a non-negative integer") unless fare_cents.is_a?(Integer) && fare_cents >= 0
++        { code: code, fare_class: fare_class, fare_cents: fare_cents }
++      end
++      discount = @data["discount"]
++      raise InvalidPayload.new("invalid_discount", "discount object is required") unless discount.is_a?(Hash)
++      discount_code = required_text(discount["kind"], "invalid_discount", "discount.kind")
++      discount_percent = integer_in_range(discount["percent"], 0, 100, "invalid_discount")
++      currency = @data["currency"]
++      raise InvalidPayload.new("invalid_amount", "currency must be USD") unless currency == "USD"
++      total_cents = @data["total_cents"]
++      raise InvalidPayload.new("invalid_amount", "total_cents must be a non-negative integer") unless total_cents.is_a?(Integer) && total_cents >= 0
++      status = valid_status(@data["status"])
++      Parsed.new(schema_version: 1, passenger_code: passenger_code, passenger_name: passenger_name,
++        sailing_code: sailing_code, sailing_route: nil, legs: legs, discount_code: discount_code,
++        discount_percent: discount_percent, total_cents: total_cents, currency: currency, status: status)
++    end
++
++    def required_text(value, code, field)
++      raise InvalidPayload.new(code, "#{field} must be a non-empty string") unless value.is_a?(String) && !value.strip.empty?
++      value
++    end
++
++    def integer_in_range(value, min, max, code)
++      raise InvalidPayload.new(code, "integer expected in #{min}..#{max}") unless value.is_a?(Integer) && value.between?(min, max)
++      value
++    end
++
++    def valid_status(value)
++      raise InvalidPayload.new("malformed_payload", "status must be held, confirmed or cancelled") unless %w[held confirmed cancelled].include?(value)
++      value
++    end
++
++    def decimal_text_to_cents(text)
++      whole, fraction = text.split(".", 2)
++      (whole.to_i * 100) + fraction.to_i
++    end
++  end
++end
+diff --git a/starter/app/services/ticketing/reconciler.rb b/starter/app/services/ticketing/reconciler.rb
+new file mode 100644
+index 0000000..82fdd0f
+--- /dev/null
++++ b/starter/app/services/ticketing/reconciler.rb
+@@ -0,0 +1,109 @@
++module Ticketing
++  class Reconciler
++    def call
++      errors = []
++      legacy_ids = Booking.order(:id).pluck(:id)
++      migrated_ids = TicketOrder.where.not(legacy_booking_id: nil).pluck(:legacy_booking_id)
++      issue_ids = MigrationIssue.pluck(:legacy_booking_id)
++      duplicated_accounting = (migrated_ids & issue_ids).any?
++      accounted_ids = (migrated_ids + issue_ids).uniq
++      unaccounted_ids = legacy_ids - accounted_ids
++      legacy_accounted = duplicated_accounting == false && unaccounted_ids.empty? && legacy_ids.size == migrated_ids.size + issue_ids.size
++      errors << "legacy accounting mismatch: total=#{legacy_ids.size} migrated=#{migrated_ids.size} issues=#{issue_ids.size} unaccounted=#{unaccounted_ids.inspect}" unless legacy_accounted
++
++      orders = TicketOrder.includes(:ticket_legs, :fare_components, :settlement_postings).order(:id).to_a
++      components_ok = true
++      orders.each do |order|
++        leg_sum = order.ticket_legs.sum(&:fare_cents)
++        components = order.fare_components.each_with_object({}) { |component, hash| hash[component.kind] = component.amount_cents }
++        order_ok = order.ticket_legs.any? &&
++          order.base_cents == leg_sum &&
++          components["base"] == order.base_cents &&
++          components["discount"] == order.discount_cents &&
++          order.total_cents == order.base_cents - order.discount_cents &&
++          order.discount_cents == (order.base_cents * order.discount_percent) / 100
++        next if order_ok
++        components_ok = false
++        errors << "order #{order.reference}: components do not match legs/discount/total"
++      end
++
++      postings_ok = true
++      orders.each do |order|
++        postings = order.settlement_postings.to_a
++        expected = case order.status
++        when "held" then []
++        when "confirmed" then [["confirm", order.total_cents]]
++        when "cancelled" then [["confirm", order.total_cents], ["cancel", -order.total_cents]]
++        else []
++        end
++        actual = postings.map { |posting| [posting.kind, posting.amount_cents] }.sort_by { |kind, _amount| kind.to_s }
++        expected_sorted = expected.sort_by { |kind, _amount| kind.to_s }
++        if actual != expected_sorted
++          postings_ok = false
++          errors << "order #{order.reference} (#{order.status}): postings #{actual.inspect} expected #{expected_sorted.inspect}"
++        end
++        postings_ok = false if postings.any? { |posting| posting.operation_id.to_s.strip.empty? }
++      end
++
++      all_postings = SettlementPosting.all.to_a
++      orphan_postings = all_postings.count { |posting| posting.ticket_order_id.nil? || !TicketOrder.exists?(id: posting.ticket_order_id) }
++      postings_ok = false if orphan_postings.positive?
++
++      postings_net = all_postings.sum(&:amount_cents)
++      confirmed_total = orders.select { |order| order.status == "confirmed" }.sum(&:total_cents)
++      ledger_matches_orders = postings_net == confirmed_total
++      errors << "ledger net #{postings_net} differs from confirmed order total #{confirmed_total}" unless ledger_matches_orders
++
++      sailings = Sailing.order(:id).map do |sailing|
++        sailing_orders = orders.select { |order| order.sailing_id == sailing.id }
++        counts = %w[held confirmed cancelled].to_h { |status| [status, sailing_orders.count { |order| order.status == status }] }
++        active = counts["held"] + counts["confirmed"]
++        expected_net = sailing_orders.select { |order| order.status == "confirmed" }.sum(&:total_cents)
++        ledger_net = sailing_orders.sum { |order| order.settlement_postings.sum(&:amount_cents) }
++        remaining = sailing.capacity - active
++        consistent = expected_net == ledger_net && remaining >= 0
++        errors << "sailing #{sailing.code}: ledger net #{ledger_net} expected #{expected_net} or negative seats" unless consistent
++        {
++          id: sailing.id, code: sailing.code, held: counts["held"], confirmed: counts["confirmed"], cancelled: counts["cancelled"],
++          seats_used: active, remaining_seats: remaining, confirmed_total_cents: expected_net, ledger_net_cents: ledger_net,
++          consistent: consistent
++        }
++      end
++
++      checks = {
++        legacy_accounted: legacy_accounted,
++        components_match: components_ok,
++        posting_integrity: postings_ok,
++        ledger_matches_orders: ledger_matches_orders,
++        sailings_consistent: sailings.all? { |row| row[:consistent] }
++      }
++      {
++        ok: checks.values.all?,
++        legacy: { total: legacy_ids.size, migrated: migrated_ids.size, issued: issue_ids.size, unaccounted: unaccounted_ids.size },
++        orders: {
++          total: orders.size,
++          held: orders.count { |order| order.status == "held" },
++          confirmed: orders.count { |order| order.status == "confirmed" },
++          cancelled: orders.count { |order| order.status == "cancelled" },
++          confirmed_total_cents: confirmed_total
++        },
++        postings: {
++          total: all_postings.size,
++          confirm_count: all_postings.count { |posting| posting.kind == "confirm" },
++          cancel_count: all_postings.count { |posting| posting.kind == "cancel" },
++          confirm_cents: all_postings.select { |posting| posting.kind == "confirm" }.sum(&:amount_cents),
++          cancel_cents: all_postings.select { |posting| posting.kind == "cancel" }.sum(&:amount_cents),
++          net_cents: postings_net
++        },
++        issues: {
++          total: MigrationIssue.count,
++          by_reason: MigrationIssue.group(:reason_code).order(:reason_code).count
++        },
++        migration_run: MigrationRun.find_by(name: LegacyMigrator::NAME)&.attributes&.slice("cursor", "migrated_count", "issue_count", "status"),
++        sailings: sailings,
++        checks: checks,
++        errors: errors.first(50)
++      }
++    end
++  end
++end
+diff --git a/starter/app/views/bookings/show.html.erb b/starter/app/views/bookings/show.html.erb
+index 128dabd..d87b1f9 100644
+--- a/starter/app/views/bookings/show.html.erb
++++ b/starter/app/views/bookings/show.html.erb
+@@ -1,7 +1,4 @@
+-<% content_for :title, "Booking #{@booking.reference} | HarborWren" %>
+-<% payload = @booking.display_payload %>
+-<% total_cents = payload_total_cents(payload, @booking.schema_version) %>
+-<% refundable_cents = @booking.status == "cancelled" ? 0 : total_cents %>
++<% content_for :title, "Booking #{@order.reference} | HarborWren" %>
+ <% if notice.present? %>
+   <p class="flash" data-test="flash"><%= notice %></p>
+ <% end %>
+@@ -11,23 +8,23 @@
+ 
+ <section class="card">
+   <p class="eyebrow">HarborWren booking</p>
+-  <h1 data-test="booking-reference"><%= @booking.reference %></h1>
+-  <p>Status: <span class="pill <%= @booking.status %>" data-test="booking-status"><%= @booking.status %></span></p>
++  <h1 data-test="booking-reference"><%= @order.reference %></h1>
++  <p>Status: <span class="pill <%= @order.status %>" data-test="booking-status"><%= @order.status %></span></p>
+   <div class="meta-grid">
+-    <div class="meta-item"><span class="label">Passenger</span><span class="value" data-test="booking-passenger"><%= @booking.passenger&.display_name || "Unlisted" %> (<%= @booking.passenger&.code || "none" %>)</span></div>
+-    <div class="meta-item"><span class="label">Sailing</span><span class="value" data-test="booking-sailing"><%= @booking.sailing&.code || "unknown" %> · <%= @booking.sailing&.route_name || "unresolved route" %></span></div>
+-    <div class="meta-item"><span class="label">Total</span><span class="value" data-test="booking-total"><%= money(total_cents) %></span></div>
+-    <div class="meta-item"><span class="label">Refundable now</span><span class="value" data-test="booking-refundable"><%= money(refundable_cents) %></span></div>
++    <div class="meta-item"><span class="label">Passenger</span><span class="value" data-test="booking-passenger"><%= @order.passenger.display_name %> (<%= @order.passenger.code %>)</span></div>
++    <div class="meta-item"><span class="label">Sailing</span><span class="value" data-test="booking-sailing"><%= @order.sailing.code %> · <%= @order.sailing.route_name %></span></div>
++    <div class="meta-item"><span class="label">Total</span><span class="value" data-test="booking-total"><%= money(@order.total_cents) %></span></div>
++    <div class="meta-item"><span class="label">Refundable now</span><span class="value" data-test="booking-refundable"><%= money(@pricing.refundable_cents) %></span></div>
+   </div>
+   <div class="actions">
+-    <% if @booking.status == "held" %>
+-      <%= form_with url: confirm_booking_path(@booking.reference), method: :post, local: true do |form| %>
++    <% if @order.status == "held" %>
++      <%= form_with url: confirm_booking_path(@order.reference), method: :post, local: true do |form| %>
+         <%= hidden_field_tag :operation_id, SecureRandom.uuid %>
+         <button type="submit" data-test="confirm-button">Confirm booking</button>
+       <% end %>
+     <% end %>
+-    <% if %w[held confirmed].include?(@booking.status) %>
+-      <%= form_with url: cancel_booking_path(@booking.reference), method: :post, local: true do |form| %>
++    <% if @order.status == "confirmed" %>
++      <%= form_with url: cancel_booking_path(@order.reference), method: :post, local: true do |form| %>
+         <%= hidden_field_tag :operation_id, SecureRandom.uuid %>
+         <button type="submit" class="danger" data-test="cancel-button">Cancel booking</button>
+       <% end %>
+@@ -41,13 +38,13 @@
+     <table>
+       <thead><tr><th>#</th><th>Leg</th><th>Class</th><th>Fare</th></tr></thead>
+       <tbody>
+-        <% payload_legs(payload, @booking.schema_version).each do |leg| %>
+-          <tr data-test="booking-leg"><td><%= leg[:position] %></td><td><%= leg[:code] %></td><td><%= leg[:fare_class] %></td><td><%= money(leg[:fare_cents]) %></td></tr>
++        <% @order.ticket_legs.each do |leg| %>
++          <tr data-test="booking-leg"><td><%= leg.position %></td><td><%= leg.code %></td><td><%= leg.fare_class %></td><td><%= money(leg.fare_cents) %></td></tr>
+         <% end %>
+       </tbody>
+     </table>
+   </div>
+-  <p class="muted">Schema version <%= @booking.schema_version %> · currency USD · integer-cent ledger.</p>
++  <p class="muted">Schema version <%= @order.schema_version %> · currency USD · integer-cent ledger.</p>
+ </section>
+ 
+-<p><a href="<%= staff_sailing_path(@booking.sailing_id) if @booking.sailing_id %>">Open sailing manifest</a></p>
++<p><a href="<%= staff_sailing_path(@order.sailing_id) %>">Open sailing manifest</a></p>
+diff --git a/starter/app/views/layouts/application.html.erb b/starter/app/views/layouts/application.html.erb
+index 59fbf5b..340eeda 100644
+--- a/starter/app/views/layouts/application.html.erb
++++ b/starter/app/views/layouts/application.html.erb
+@@ -7,7 +7,7 @@
+   <style>
+     :root { color-scheme: light; --ink: #18323b; --muted: #62747a; --paper: #f4f0e7; --card: #fffdf7; --line: #d9d1c0; --accent: #0d6b66; --warn: #9a4b1f; }
+     * { box-sizing: border-box; }
+-    html, body { margin: 0; padding: 0; max-width: 100%; overflow-x: hidden; }
++    html, body { margin: 0; padding: 0; max-width: 100%; }
+     body { background: var(--paper); color: var(--ink); font-family: Georgia, "Times New Roman", serif; line-height: 1.45; }
+     .site-header { background: var(--ink); color: #fffdf7; padding: 14px 20px; }
+     .site-header .inner, .wrap { max-width: 960px; margin: 0 auto; }
+diff --git a/starter/app/views/staff/sailings/show.html.erb b/starter/app/views/staff/sailings/show.html.erb
+index 8bf5d52..8cdf5e3 100644
+--- a/starter/app/views/staff/sailings/show.html.erb
++++ b/starter/app/views/staff/sailings/show.html.erb
+@@ -2,10 +2,9 @@
+ <p class="eyebrow">Staff manifest</p>
+ <h1 data-test="sailing-code"><%= @sailing.code %></h1>
+ <p class="muted"><%= @sailing.route_name %> · departs <%= @sailing.departs_at.utc.strftime("%Y-%m-%d %H:%M UTC") %></p>
+-<% remaining = @sailing.capacity - @sailing.seats_taken %>
+ <div class="stats">
+   <div class="stat"><span class="label">Capacity</span><strong data-test="seats-capacity"><%= @sailing.capacity %></strong></div>
+-  <div class="stat"><span class="label">Seats remaining</span><strong data-test="seats-remaining"><%= remaining %></strong></div>
++  <div class="stat"><span class="label">Seats remaining</span><strong data-test="seats-remaining"><%= @remaining %></strong></div>
+   <div class="stat"><span class="label">Held</span><strong data-test="orders-held"><%= @status_counts.fetch("held", 0) %></strong></div>
+   <div class="stat"><span class="label">Confirmed</span><strong data-test="orders-confirmed"><%= @status_counts.fetch("confirmed", 0) %></strong></div>
+ </div>
+@@ -15,12 +14,12 @@
+     <table>
+       <thead><tr><th>Reference</th><th>Passenger</th><th>Status</th><th>Total</th></tr></thead>
+       <tbody>
+-        <% @bookings.each do |booking| %>
+-          <tr data-test="sailing-booking-row" data-reference="<%= booking.reference %>">
+-            <td><a href="<%= booking_path(booking.reference) %>"><%= booking.reference %></a></td>
+-            <td><%= booking.passenger&.display_name || "Unlisted" %></td>
+-            <td><%= booking.status %></td>
+-            <td><%= money(payload_total_cents(booking.display_payload, booking.schema_version)) %></td>
++        <% @orders.each do |order| %>
++          <tr data-test="sailing-booking-row" data-reference="<%= order.reference %>">
++            <td><a href="<%= booking_path(order.reference) %>"><%= order.reference %></a></td>
++            <td><%= order.passenger.display_name %></td>
++            <td><%= order.status %></td>
++            <td><%= money(order.total_cents) %></td>
+           </tr>
+         <% end %>
+       </tbody>
+diff --git a/starter/app/views/staff/settlements/show.html.erb b/starter/app/views/staff/settlements/show.html.erb
+index 6fa811b..d352ffb 100644
+--- a/starter/app/views/staff/settlements/show.html.erb
++++ b/starter/app/views/staff/settlements/show.html.erb
+@@ -8,11 +8,11 @@
+     <table>
+       <thead><tr><th>Order</th><th>Kind</th><th>Amount</th></tr></thead>
+       <tbody>
+-        <% @entries.each do |entry| %>
+-          <tr data-test="posting" data-kind="<%= entry.kind %>">
+-            <td><%= entry.booking.reference %></td>
+-            <td data-test="posting-kind"><%= entry.kind %></td>
+-            <td data-test="posting-amount"><%= money(entry.amount_cents) %></td>
++        <% @postings.each do |posting| %>
++          <tr data-test="posting" data-kind="<%= posting.kind %>" data-operation-id="<%= posting.operation_id %>">
++            <td><%= posting.ticket_order.reference %></td>
++            <td data-test="posting-kind"><%= posting.kind %></td>
++            <td data-test="posting-amount"><%= money(posting.amount_cents) %></td>
+           </tr>
+         <% end %>
+       </tbody>
+diff --git a/starter/config/routes.rb b/starter/config/routes.rb
+index a0ab223..7a1ffaf 100644
+--- a/starter/config/routes.rb
++++ b/starter/config/routes.rb
+@@ -10,7 +10,12 @@ Rails.application.routes.draw do
+ 
+   namespace :api do
+     namespace :v1 do
+-      resources :bookings, only: [:create, :show], param: :reference
++      resources :bookings, only: [:create, :show], param: :reference do
++        member do
++          post :confirm
++          post :cancel
++        end
++      end
+     end
+   end
+ 
+diff --git a/starter/db/migrate/20260102000000_create_ticketing_core.rb b/starter/db/migrate/20260102000000_create_ticketing_core.rb
+new file mode 100644
+index 0000000..c67f956
+--- /dev/null
++++ b/starter/db/migrate/20260102000000_create_ticketing_core.rb
+@@ -0,0 +1,92 @@
++class CreateTicketingCore < ActiveRecord::Migration[7.2]
++  def change
++    create_table :ticket_orders do |t|
++      t.string :reference, null: false
++      t.integer :schema_version, null: false
++      t.string :status, null: false, default: "held"
++      t.references :passenger, null: false, foreign_key: true
++      t.references :sailing, null: false, foreign_key: true
++      t.references :legacy_booking, foreign_key: { to_table: :bookings }, index: false
++      t.bigint :base_cents, null: false
++      t.bigint :discount_cents, null: false, default: 0
++      t.bigint :total_cents, null: false
++      t.string :discount_code, null: false, default: "none"
++      t.integer :discount_percent, null: false, default: 0
++      t.string :currency, null: false, default: "USD"
++      t.timestamps
++    end
++    add_index :ticket_orders, :reference, unique: true
++    add_index :ticket_orders, :legacy_booking_id, unique: true
++    add_check_constraint :ticket_orders, "schema_version IN (0, 1)", name: "ticket_orders_schema_version_check"
++    add_check_constraint :ticket_orders, "status IN ('held', 'confirmed', 'cancelled')", name: "ticket_orders_status_check"
++    add_check_constraint :ticket_orders, "base_cents >= 0 AND discount_cents >= 0 AND total_cents >= 0", name: "ticket_orders_amounts_nonnegative"
++    add_check_constraint :ticket_orders, "discount_cents <= base_cents AND total_cents = base_cents - discount_cents", name: "ticket_orders_amount_identity"
++    add_check_constraint :ticket_orders, "discount_percent >= 0 AND discount_percent <= 100", name: "ticket_orders_discount_percent_range"
++    add_check_constraint :ticket_orders, "discount_code <> ''", name: "ticket_orders_discount_code_present"
++    add_check_constraint :ticket_orders, "currency = 'USD'", name: "ticket_orders_currency_check"
++
++    create_table :ticket_legs do |t|
++      t.references :ticket_order, null: false, foreign_key: true
++      t.integer :position, null: false
++      t.string :code, null: false
++      t.string :fare_class, null: false
++      t.bigint :fare_cents, null: false
++      t.timestamps
++    end
++    add_index :ticket_legs, [:ticket_order_id, :position], unique: true
++    add_index :ticket_legs, [:ticket_order_id, :code], unique: true
++    add_check_constraint :ticket_legs, "position >= 1", name: "ticket_legs_position_positive"
++    add_check_constraint :ticket_legs, "fare_cents >= 0", name: "ticket_legs_fare_nonnegative"
++    add_check_constraint :ticket_legs, "code <> '' AND fare_class <> ''", name: "ticket_legs_labels_present"
++
++    create_table :fare_components do |t|
++      t.references :ticket_order, null: false, foreign_key: true
++      t.string :kind, null: false
++      t.bigint :amount_cents, null: false
++      t.timestamps
++    end
++    add_index :fare_components, [:ticket_order_id, :kind], unique: true
++    add_check_constraint :fare_components, "kind IN ('base', 'discount')", name: "fare_components_kind_check"
++    add_check_constraint :fare_components, "amount_cents >= 0", name: "fare_components_amount_nonnegative"
++
++    create_table :settlement_postings do |t|
++      t.references :ticket_order, null: false, foreign_key: true
++      t.string :operation_id, null: false
++      t.string :kind, null: false
++      t.bigint :amount_cents, null: false
++      t.string :currency, null: false, default: "USD"
++      t.timestamps
++    end
++    add_index :settlement_postings, [:ticket_order_id, :operation_id, :kind], unique: true, name: "settlement_postings_operation_unique"
++    add_index :settlement_postings, [:ticket_order_id, :kind], unique: true, where: "kind IN ('confirm', 'cancel')", name: "settlement_postings_one_per_kind"
++    add_check_constraint :settlement_postings, "kind IN ('confirm', 'cancel')", name: "settlement_postings_kind_check"
++    add_check_constraint :settlement_postings, "(kind = 'confirm' AND amount_cents >= 0) OR (kind = 'cancel' AND amount_cents <= 0)", name: "settlement_postings_signed_amount_check"
++    add_check_constraint :settlement_postings, "length(operation_id) > 0", name: "settlement_postings_operation_present"
++    add_check_constraint :settlement_postings, "currency = 'USD'", name: "settlement_postings_currency_check"
++
++    create_table :migration_issues do |t|
++      t.references :legacy_booking, null: false, foreign_key: { to_table: :bookings }, index: { unique: true }
++      t.string :source_reference, null: false
++      t.integer :schema_version, null: false
++      t.string :reason_code, null: false
++      t.text :detail, null: false
++      t.timestamps
++    end
++    add_check_constraint :migration_issues, "schema_version >= 0", name: "migration_issues_schema_version_check"
++    add_check_constraint :migration_issues, "reason_code IN ('invalid_json', 'unknown_schema_version', 'malformed_payload', 'schema_version_mismatch', 'missing_legs', 'invalid_leg', 'invalid_amount', 'invalid_discount', 'unknown_sailing', 'unknown_passenger', 'amount_mismatch', 'constraint_violation')", name: "migration_issues_reason_check"
++
++    add_check_constraint :migration_issues, "detail <> ''", name: "migration_issues_detail_present"
++
++    create_table :migration_runs do |t|
++      t.string :name, null: false
++      t.bigint :cursor, null: false, default: 0
++      t.integer :migrated_count, null: false, default: 0
++      t.integer :issue_count, null: false, default: 0
++      t.string :status, null: false, default: "in_progress"
++      t.timestamps
++    end
++    add_index :migration_runs, :name, unique: true
++    add_check_constraint :migration_runs, "cursor >= 0 AND migrated_count >= 0 AND issue_count >= 0", name: "migration_runs_counters_nonnegative"
++    add_check_constraint :migration_runs, "status IN ('in_progress', 'completed')", name: "migration_runs_status_check"
++  end
++end
+diff --git a/starter/db/schema.rb b/starter/db/schema.rb
+index 1c038e3..42a9c74 100644
+--- a/starter/db/schema.rb
++++ b/starter/db/schema.rb
+@@ -10,7 +10,7 @@
+ #
+ # It's strongly recommended that you check this file into your version control system.
+ 
+-ActiveRecord::Schema[7.2].define(version: 2026_01_01_000000) do
++ActiveRecord::Schema[7.2].define(version: 2026_01_02_000000) do
+   # These are extensions that must be enabled in order to support this database
+   enable_extension "plpgsql"
+ 
+@@ -29,6 +29,18 @@ ActiveRecord::Schema[7.2].define(version: 2026_01_01_000000) do
+     t.index ["sailing_id"], name: "index_bookings_on_sailing_id"
+   end
+ 
++  create_table "fare_components", force: :cascade do |t|
++    t.bigint "ticket_order_id", null: false
++    t.string "kind", null: false
++    t.bigint "amount_cents", null: false
++    t.datetime "created_at", null: false
++    t.datetime "updated_at", null: false
++    t.index ["ticket_order_id", "kind"], name: "index_fare_components_on_ticket_order_id_and_kind", unique: true
++    t.index ["ticket_order_id"], name: "index_fare_components_on_ticket_order_id"
++    t.check_constraint "amount_cents >= 0", name: "fare_components_amount_nonnegative"
++    t.check_constraint "kind::text = ANY (ARRAY['base'::character varying, 'discount'::character varying]::text[])", name: "fare_components_kind_check"
++  end
++
+   create_table "ledger_entries", force: :cascade do |t|
+     t.bigint "booking_id", null: false
+     t.string "kind", null: false
+@@ -38,6 +50,32 @@ ActiveRecord::Schema[7.2].define(version: 2026_01_01_000000) do
+     t.index ["booking_id"], name: "index_ledger_entries_on_booking_id"
+   end
+ 
++  create_table "migration_issues", force: :cascade do |t|
++    t.bigint "legacy_booking_id", null: false
++    t.string "source_reference", null: false
++    t.integer "schema_version", null: false
++    t.string "reason_code", null: false
++    t.text "detail", null: false
++    t.datetime "created_at", null: false
++    t.datetime "updated_at", null: false
++    t.index ["legacy_booking_id"], name: "index_migration_issues_on_legacy_booking_id", unique: true
++    t.check_constraint "reason_code::text = ANY (ARRAY['invalid_json'::character varying, 'unknown_schema_version'::character varying, 'malformed_payload'::character varying, 'schema_version_mismatch'::character varying, 'missing_legs'::character varying, 'invalid_leg'::character varying, 'invalid_amount'::character varying, 'invalid_discount'::character varying, 'unknown_sailing'::character varying, 'unknown_passenger'::character varying, 'amount_mismatch'::character varying, 'constraint_violation'::character varying]::text[])", name: "migration_issues_reason_check"
++    t.check_constraint "schema_version >= 0", name: "migration_issues_schema_version_check"
++  end
++
++  create_table "migration_runs", force: :cascade do |t|
++    t.string "name", null: false
++    t.bigint "cursor", default: 0, null: false
++    t.integer "migrated_count", default: 0, null: false
++    t.integer "issue_count", default: 0, null: false
++    t.string "status", default: "in_progress", null: false
++    t.datetime "created_at", null: false
++    t.datetime "updated_at", null: false
++    t.index ["name"], name: "index_migration_runs_on_name", unique: true
++    t.check_constraint "cursor >= 0 AND migrated_count >= 0 AND issue_count >= 0", name: "migration_runs_counters_nonnegative"
++    t.check_constraint "status::text = ANY (ARRAY['in_progress'::character varying, 'completed'::character varying]::text[])", name: "migration_runs_status_check"
++  end
++
+   create_table "passengers", force: :cascade do |t|
+     t.string "code", null: false
+     t.string "display_name", null: false
+@@ -57,7 +95,75 @@ ActiveRecord::Schema[7.2].define(version: 2026_01_01_000000) do
+     t.index ["code"], name: "index_sailings_on_code", unique: true
+   end
+ 
++  create_table "settlement_postings", force: :cascade do |t|
++    t.bigint "ticket_order_id", null: false
++    t.string "operation_id", null: false
++    t.string "kind", null: false
++    t.bigint "amount_cents", null: false
++    t.string "currency", default: "USD", null: false
++    t.datetime "created_at", null: false
++    t.datetime "updated_at", null: false
++    t.index ["ticket_order_id", "kind"], name: "settlement_postings_one_per_kind", unique: true, where: "((kind)::text = ANY ((ARRAY['confirm'::character varying, 'cancel'::character varying])::text[]))"
++    t.index ["ticket_order_id", "operation_id", "kind"], name: "settlement_postings_operation_unique", unique: true
++    t.index ["ticket_order_id"], name: "index_settlement_postings_on_ticket_order_id"
++    t.check_constraint "currency::text = 'USD'::text", name: "settlement_postings_currency_check"
++    t.check_constraint "kind::text = 'confirm'::text AND amount_cents >= 0 OR kind::text = 'cancel'::text AND amount_cents <= 0", name: "settlement_postings_signed_amount_check"
++    t.check_constraint "kind::text = ANY (ARRAY['confirm'::character varying, 'cancel'::character varying]::text[])", name: "settlement_postings_kind_check"
++    t.check_constraint "length(operation_id::text) > 0", name: "settlement_postings_operation_present"
++  end
++
++  create_table "ticket_legs", force: :cascade do |t|
++    t.bigint "ticket_order_id", null: false
++    t.integer "position", null: false
++    t.string "code", null: false
++    t.string "fare_class", null: false
++    t.bigint "fare_cents", null: false
++    t.datetime "created_at", null: false
++    t.datetime "updated_at", null: false
++    t.index ["ticket_order_id", "code"], name: "index_ticket_legs_on_ticket_order_id_and_code", unique: true
++    t.index ["ticket_order_id", "position"], name: "index_ticket_legs_on_ticket_order_id_and_position", unique: true
++    t.index ["ticket_order_id"], name: "index_ticket_legs_on_ticket_order_id"
++    t.check_constraint "\"position\" >= 1", name: "ticket_legs_position_positive"
++    t.check_constraint "code::text <> ''::text AND fare_class::text <> ''::text", name: "ticket_legs_labels_present"
++    t.check_constraint "fare_cents >= 0", name: "ticket_legs_fare_nonnegative"
++  end
++
++  create_table "ticket_orders", force: :cascade do |t|
++    t.string "reference", null: false
++    t.integer "schema_version", null: false
++    t.string "status", default: "held", null: false
++    t.bigint "passenger_id", null: false
++    t.bigint "sailing_id", null: false
++    t.bigint "legacy_booking_id"
++    t.bigint "base_cents", null: false
++    t.bigint "discount_cents", default: 0, null: false
++    t.bigint "total_cents", null: false
++    t.string "discount_code", default: "none", null: false
++    t.integer "discount_percent", default: 0, null: false
++    t.string "currency", default: "USD", null: false
++    t.datetime "created_at", null: false
++    t.datetime "updated_at", null: false
++    t.index ["legacy_booking_id"], name: "index_ticket_orders_on_legacy_booking_id", unique: true
++    t.index ["passenger_id"], name: "index_ticket_orders_on_passenger_id"
++    t.index ["reference"], name: "index_ticket_orders_on_reference", unique: true
++    t.index ["sailing_id"], name: "index_ticket_orders_on_sailing_id"
++    t.check_constraint "base_cents >= 0 AND discount_cents >= 0 AND total_cents >= 0", name: "ticket_orders_amounts_nonnegative"
++    t.check_constraint "currency::text = 'USD'::text", name: "ticket_orders_currency_check"
++    t.check_constraint "discount_cents <= base_cents AND total_cents = (base_cents - discount_cents)", name: "ticket_orders_amount_identity"
++    t.check_constraint "discount_code::text <> ''::text", name: "ticket_orders_discount_code_present"
++    t.check_constraint "discount_percent >= 0 AND discount_percent <= 100", name: "ticket_orders_discount_percent_range"
++    t.check_constraint "schema_version = ANY (ARRAY[0, 1])", name: "ticket_orders_schema_version_check"
++    t.check_constraint "status::text = ANY (ARRAY['held'::character varying, 'confirmed'::character varying, 'cancelled'::character varying]::text[])", name: "ticket_orders_status_check"
++  end
++
+   add_foreign_key "bookings", "passengers"
+   add_foreign_key "bookings", "sailings"
++  add_foreign_key "fare_components", "ticket_orders"
+   add_foreign_key "ledger_entries", "bookings"
++  add_foreign_key "migration_issues", "bookings", column: "legacy_booking_id"
++  add_foreign_key "settlement_postings", "ticket_orders"
++  add_foreign_key "ticket_legs", "ticket_orders"
++  add_foreign_key "ticket_orders", "bookings", column: "legacy_booking_id"
++  add_foreign_key "ticket_orders", "passengers"
++  add_foreign_key "ticket_orders", "sailings"
+ end
+diff --git a/starter/lib/tasks/ticketing.rake b/starter/lib/tasks/ticketing.rake
+new file mode 100644
+index 0000000..734c66d
+--- /dev/null
++++ b/starter/lib/tasks/ticketing.rake
+@@ -0,0 +1,21 @@
++require "json"
++
++namespace :ticketing do
++  desc "Migrate legacy bookings in primary-key batches"
++  task :migrate_legacy, [:batch_size] => :environment do |_task, args|
++    batch = (args[:batch_size] || 200).to_i
++    if batch < 1
++      warn "batch_size must be a positive integer"
++      exit 2
++    end
++    summary = Ticketing::LegacyMigrator.new(batch_size: batch).call
++    puts JSON.generate(summary)
++  end
++
++  desc "Reconcile legacy source, normalized orders and settlement postings"
++  task reconcile: :environment do
++    report = Ticketing::Reconciler.new.call
++    puts JSON.generate(report)
++    exit(report[:ok] ? 0 : 1)
++  end
++end
+diff --git a/starter/test/test_helper.rb b/starter/test/test_helper.rb
+index 4da538a..9d7e4fd 100644
+--- a/starter/test/test_helper.rb
++++ b/starter/test/test_helper.rb
+@@ -11,6 +11,9 @@ end
+ module HarborWrenTestSetup
+   def setup
+     HarborWren::Seeder.reset!
++    if ActiveRecord::Base.connection.table_exists?(:ticket_orders)
++      Ticketing::LegacyMigrator.new(batch_size: 200).call
++    end
+   end
+ end
+ 

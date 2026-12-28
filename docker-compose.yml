@@ -1,0 +1,46 @@
+services:
+  db:
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+    environment:
+      POSTGRES_USER: harborwren
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_DB: harborwren_development
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harborwren -d harborwren_development"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  web:
+    build:
+      context: ./starter
+    working_dir: /app
+    command: ["bin/rails", "server", "-b", "web", "-p", "3000"]
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_HOST: db
+      DATABASE_PORT: "5432"
+      DATABASE_USER: harborwren
+      RAILS_ENV: development
+      BUNDLE_PATH: /usr/local/bundle
+      HARBORWREN_APP: /app
+      RAILS_DEVELOPMENT_HOSTS: web
+    volumes:
+      - ./starter:/app
+      - ./verifier:/verifier
+      - ./reference:/reference
+      - ./docs:/docs
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "ruby -rnet/http -e 'exit(Net::HTTP.get_response(URI(%q(http://web:3000/up))).code == %q(200) ? 0 : 1)'"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  pgdata:

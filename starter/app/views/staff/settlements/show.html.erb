@@ -1,0 +1,22 @@
+<% content_for :title, "Settlement #{@sailing.code} | HarborWren staff" %>
+<p class="eyebrow">Staff settlement preview</p>
+<h1>Settlement for <span data-test="settlement-sailing"><%= @sailing.code %></span></h1>
+<p>Net ledger: <strong data-test="settlement-net"><%= money(@net_cents) %></strong></p>
+<section class="card">
+  <h2>Posting rows</h2>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Order</th><th>Kind</th><th>Amount</th></tr></thead>
+      <tbody>
+        <% @entries.each do |entry| %>
+          <tr data-test="posting" data-kind="<%= entry.kind %>">
+            <td><%= entry.booking.reference %></td>
+            <td data-test="posting-kind"><%= entry.kind %></td>
+            <td data-test="posting-amount"><%= money(entry.amount_cents) %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</section>
+<p><a href="<%= staff_sailing_path(@sailing.id) %>">Back to sailing manifest</a></p>

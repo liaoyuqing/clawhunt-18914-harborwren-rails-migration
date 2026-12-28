@@ -1,0 +1,556 @@
+{
+  "verifier": "verifier/core/run.rb",
+  "solution": "reference/solution.patch",
+  "alternate": "reference/alternate.patch",
+  "reference_core": {
+    "groups": 9,
+    "passed": 159,
+    "failed": 0,
+    "exit_code": 0,
+    "log": "docs/evidence/ac3/reference-core.log"
+  },
+  "alternate_core": {
+    "groups": 9,
+    "passed": 159,
+    "failed": 0,
+    "exit_code": 0,
+    "log": "docs/evidence/ac4/alternate-core.log"
+  },
+  "mutants": [
+    {
+      "name": "01-double-pricing",
+      "patch": "reference/mutants/01-double-pricing.patch",
+      "defect": "A second float-rounded pricing path writes persisted values/components while the integer FareCalculator still drives responses.",
+      "exit_code": 1,
+      "summary": {
+        "groups": 9,
+        "passed": 140,
+        "failed": 19
+      },
+      "failed_groups": [
+        "compatibility_and_api",
+        "reconcile",
+        "concurrency"
+      ],
+      "groups": [
+        {
+          "name": "schema_constraints",
+          "passed": 15,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "schema_constraints_extended",
+          "passed": 26,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "legacy_migration_and_resume",
+          "passed": 22,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "compatibility_and_api",
+          "passed": 29,
+          "failed": 8,
+          "sample_failures": [
+            "new v0 order returns floor-cent pricing and string payload | status=201 body={\"reference\"=>\"HW-VERIFY-V0\", \"schema_version\"=>0, \"status\"=>\"held\", \"payload\"=>{\"schema_version\"=>0, \"passenger\"=>{\"code\"=>\"P-004\", \"name\"=>\"Rook Marlow\"}, \"sailing\"=>{\"code\"=>\"HW-202\", \"route\"=>\"Willow Pier to Glass Harbor\"}, \"ticket\"=>{\"legs\"=>[{\"segment\"=>\"HW-202-01\", \"fare\"=>\"10.00\", \"class\"=>\"deck\"}, {\"segment\"=>\"HW-202-02\", \"fare\"=>\"10.50\", \"class\"=>\"cabin\"}]}, \"discount\"=>{\"type\"=>\"islander\", \"percent\"=>25}, \"total\"=>\"15.37\", \"status\"=>\"held\"}, \"pricing\"=>{\"base_cents\"=>2050, \"discount_cents\"=>512, \"total_cents\"=>1538, \"refundable_cents\"=>1538}}",
+            "new v1 order returns floor-cent pricing and integer payload | status=201 body={\"reference\"=>\"HW-VERIFY-V1\", \"schema_version\"=>1, \"status\"=>\"held\", \"payload\"=>{\"schema_version\"=>1, \"passenger_code\"=>\"P-005\", \"passenger_name\"=>\"Tamsin Reed\", \"sailing_code\"=>\"HW-201\", \"segments\"=>[{\"code\"=>\"HW-201-01\", \"fare_cents\"=>1000, \"fare_class\"=>\"deck\"}, {\"code\"=>\"HW-201-02\", \"fare_cents\"=>1050, \"fare_class\"=>\"cabin\"}], \"discount\"=>{\"kind\"=>\"fare_club\", \"percent\"=>25}, \"currency\"=>\"USD\", \"total_cents\"=>1537, \"status\"=>\"held\"}, \"pricing\"=>{\"base_cents\"=>2050, \"discount_cents\"=>512, \"total_cents\"=>1538, \"refundable_cents\"=>1538}}",
+            "new writes stay out of legacy bookings and normalized totals use integer floor | legacy_count=16 rows=[{\"reference\"=>\"HW-VERIFY-V0\", \"legacy_booking_id\"=>nil, \"base_cents\"=>2050, \"discount_cents\"=>513, \"total_cents\"=>1537}, {\"reference\"=>\"HW-VERIFY-V1\", \"legacy_booking_id\"=>nil, \"base_cents\"=>2050, \"discount_cents\"=>513, \"total_cents\"=>1537}]",
+            "new v0 order stores two legs and base/discount components | components={\"base\"=>2050, \"discount\"=>513}",
+            "old detail api serves new v0 order in legacy shape | status=200 body={\"reference\"=>\"HW-VERIFY-V0\", \"schema_version\"=>0, \"status\"=>\"held\", \"payload\"=>{\"schema_version\"=>0, \"passenger\"=>{\"code\"=>\"P-004\", \"name\"=>\"Rook Marlow\"}, \"sailing\"=>{\"code\"=>\"HW-202\", \"route\"=>\"Willow Pier to Glass Harbor\"}, \"ticket\"=>{\"legs\"=>[{\"segment\"=>\"HW-202-01\", \"fare\"=>\"10.00\", \"class\"=>\"deck\"}, {\"segment\"=>\"HW-202-02\", \"fare\"=>\"10.50\", \"class\"=>\"cabin\"}]}, \"discount\"=>{\"type\"=>\"islander\", \"percent\"=>25}, \"total\"=>\"15.37\", \"status\"=>\"held\"}}"
+          ]
+        },
+        {
+          "name": "reconcile",
+          "passed": 7,
+          "failed": 10,
+          "sample_failures": [
+            "reconcile exits 0 and returns ok true | exit=1 body=ng_seats\":11,\"confirmed_total_cents\":0,\"ledger_net_cents\":0,\"consistent\":true},{\"id\":4,\"code\":\"HW-202\",\"held\":0,\"confirmed\":1,\"cancelled\":1,\"seats_used\":1,\"remaining_seats\":9,\"confirmed_total_cents\":1537,\"ledger_net_cents\":1537,\"consistent\":true}],\"checks\":{\"legacy_accounted\":true,\"components_match\":false,\"posting_integrity\":true,\"ledger_matches_orders\":true,\"sailings_consistent\":true},\"errors\":[\"order HW-VERIFY-V0: components do not match legs/discount/total\",\"order HW-VERIFY-V1: components do not match legs/discount/total\",\"order HW-VERIFY-V0B: components do not match legs/discount/total\"]}",
+            "reconcile reports all five integrity checks true | checks={\"legacy_accounted\"=>true, \"components_match\"=>false, \"posting_integrity\"=>true, \"ledger_matches_orders\"=>true, \"sailings_consistent\"=>true}",
+            "reconcile order counts and confirmed total are exact | orders={\"total\"=>11, \"held\"=>2, \"confirmed\"=>5, \"cancelled\"=>4, \"confirmed_total_cents\"=>8634}",
+            "reconcile posting counts and net are exact | postings={\"total\"=>13, \"confirm_count\"=>9, \"cancel_count\"=>4, \"confirm_cents\"=>15638, \"cancel_cents\"=>-7004, \"net_cents\"=>8634}",
+            "reconcile per-sailing counts, seats and ledger totals are exact and unique | sailings=[{\"id\"=>1, \"code\"=>\"HW-101\", \"held\"=>0, \"confirmed\"=>3, \"cancelled\"=>3, \"seats_used\"=>3, \"remaining_seats\"=>37, \"confirmed_total_cents\"=>4674, \"ledger_net_cents\"=>4674, \"consistent\"=>true}, {\"id\"=>2, \"code\"=>\"HW-102\", \"held\"=>1, \"confirmed\"=>1, \"cancelled\"=>0, \"seats_used\"=>2, \"remaining_seats\"=>30, \"confirmed_total_cents\"=>2423, \"ledger_net_cents\"=>2423, \"consistent\"=>true}, {\"id\"=>3, \"code\"=>\"HW-201\", \"held\"=>1, \"confirmed\"=>0, \"cancelled\"=>0, \"seats_used\"=>1, \"remaining_seats\"=>11, \"confirmed_total_cents\"=>0, \"ledger_net_cents\"=>0, \"consistent\"=>true}, {\"id\"=>4, \"code\"=>\"HW-202\", \"held\"=>0, \"confirmed\"=>1, \"cancelled\"=>1, \"seats_used\"=>1, \"remaining_seats\"=>9, \"confirmed_total_cents\"=>1537, \"ledger_net_cents\"=>1537, \"consistent\"=>true}]"
+          ]
+        },
+        {
+          "name": "capacity_and_zero_total",
+          "passed": 8,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "query_bounds_and_regression",
+          "passed": 10,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "concurrency",
+          "passed": 22,
+          "failed": 1,
+          "sample_failures": [
+            "ledger remains reconciled after concurrent confirm and cancel races | exit=1 body=\",\"held\":9,\"confirmed\":1,\"cancelled\":1,\"seats_used\":10,\"remaining_seats\":0,\"confirmed_total_cents\":1537,\"ledger_net_cents\":1537,\"consistent\":true}],\"checks\":{\"legacy_accounted\":true,\"components_match\":false,\"posting_integrity\":true,\"ledger_matches_orders\":true,\"sailings_consistent\":true},\"errors\":[\"order HW-VERIFY-V0: components do not match legs/discount/total\",\"order HW-VERIFY-V1: components do not match legs/discount/total\",\"order HW-VERIFY-V0B: components do not match legs/discount/total\"]}"
+          ]
+        },
+        {
+          "name": "legacy_archive_immutability",
+          "passed": 1,
+          "failed": 0,
+          "sample_failures": []
+        }
+      ],
+      "log": "docs/evidence/ac4/mutants/01-double-pricing.log"
+    },
+    {
+      "name": "02-migration-not-idempotent",
+      "patch": "reference/mutants/02-migration-not-idempotent.patch",
+      "defect": "Migration resets the cursor each run and no longer skips already migrated rows.",
+      "exit_code": 1,
+      "summary": {
+        "groups": 9,
+        "passed": 143,
+        "failed": 16
+      },
+      "failed_groups": [
+        "legacy_migration_and_resume",
+        "reconcile",
+        "concurrency"
+      ],
+      "groups": [
+        {
+          "name": "schema_constraints",
+          "passed": 15,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "schema_constraints_extended",
+          "passed": 26,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "legacy_migration_and_resume",
+          "passed": 17,
+          "failed": 5,
+          "sample_failures": [
+            "isolated bad rows carry exact reason codes | got={\"HW-1001\"=>\"constraint_violation\", \"HW-1002\"=>\"constraint_violation\", \"HW-BAD-01\"=>\"invalid_json\", \"HW-BAD-02\"=>\"unknown_schema_version\", \"HW-BAD-03\"=>\"missing_legs\", \"HW-BAD-04\"=>\"invalid_amount\", \"HW-BAD-05\"=>\"unknown_sailing\", \"HW-BAD-06\"=>\"unknown_passenger\", \"HW-BAD-07\"=>\"amount_mismatch\", \"HW-BAD-08\"=>\"malformed_payload\"}",
+            "all legacy source rows are accounted | legacy=16 migrated=8 issues=10",
+            "migration run records final cursor 16, counts 8/8 and completed status | run={\"cursor\"=>16, \"migrated_count\"=>8, \"issue_count\"=>10, \"status\"=>\"completed\"}",
+            "re-running migration adds no orders, issues or postings | before=[8, 10, 7] after=[8, 16, 7]",
+            "re-running migration leaves cursor, counts and completed status unchanged | before={\"cursor\"=>16, \"migrated_count\"=>8, \"issue_count\"=>10, \"status\"=>\"completed\"} after={\"cursor\"=>16, \"migrated_count\"=>8, \"issue_count\"=>16, \"status\"=>\"completed\"}"
+          ]
+        },
+        {
+          "name": "compatibility_and_api",
+          "passed": 37,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "reconcile",
+          "passed": 7,
+          "failed": 10,
+          "sample_failures": [
+            "reconcile exits 0 and returns ok true | exit=1 body=dger_net_cents\":2423,\"consistent\":true},{\"id\":3,\"code\":\"HW-201\",\"held\":1,\"confirmed\":0,\"cancelled\":0,\"seats_used\":1,\"remaining_seats\":11,\"confirmed_total_cents\":0,\"ledger_net_cents\":0,\"consistent\":true},{\"id\":4,\"code\":\"HW-202\",\"held\":0,\"confirmed\":1,\"cancelled\":1,\"seats_used\":1,\"remaining_seats\":9,\"confirmed_total_cents\":1538,\"ledger_net_cents\":1538,\"consistent\":true}],\"checks\":{\"legacy_accounted\":false,\"components_match\":true,\"posting_integrity\":true,\"ledger_matches_orders\":true,\"sailings_consistent\":true},\"errors\":[\"legacy accounting mismatch: total=16 migrated=8 issues=16 unaccounted=[]\"]}",
+            "reconcile reports all five integrity checks true | checks={\"legacy_accounted\"=>false, \"components_match\"=>true, \"posting_integrity\"=>true, \"ledger_matches_orders\"=>true, \"sailings_consistent\"=>true}",
+            "reconcile source accounting is 16 = 8 migrated + 8 isolated | legacy={\"total\"=>16, \"migrated\"=>8, \"issued\"=>16, \"unaccounted\"=>0}",
+            "reconcile issue reasons and counts are exact | issues={\"total\"=>16, \"by_reason\"=>{\"amount_mismatch\"=>1, \"constraint_violation\"=>8, \"invalid_amount\"=>1, \"invalid_json\"=>1, \"malformed_payload\"=>1, \"missing_legs\"=>1, \"unknown_passenger\"=>1, \"unknown_sailing\"=>1, \"unknown_schema_version\"=>1}}",
+            "reconcile returns to ok after restoring the posting | exit=1"
+          ]
+        },
+        {
+          "name": "capacity_and_zero_total",
+          "passed": 8,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "query_bounds_and_regression",
+          "passed": 10,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "concurrency",
+          "passed": 22,
+          "failed": 1,
+          "sample_failures": [
+            "ledger remains reconciled after concurrent confirm and cancel races | exit=1 body=\"seats_used\":12,\"remaining_seats\":0,\"confirmed_total_cents\":0,\"ledger_net_cents\":0,\"consistent\":true},{\"id\":4,\"code\":\"HW-202\",\"held\":9,\"confirmed\":1,\"cancelled\":1,\"seats_used\":10,\"remaining_seats\":0,\"confirmed_total_cents\":1538,\"ledger_net_cents\":1538,\"consistent\":true}],\"checks\":{\"legacy_accounted\":false,\"components_match\":true,\"posting_integrity\":true,\"ledger_matches_orders\":true,\"sailings_consistent\":true},\"errors\":[\"legacy accounting mismatch: total=16 migrated=8 issues=16 unaccounted=[]\"]}"
+          ]
+        },
+        {
+          "name": "legacy_archive_immutability",
+          "passed": 1,
+          "failed": 0,
+          "sample_failures": []
+        }
+      ],
+      "log": "docs/evidence/ac4/mutants/02-migration-not-idempotent.log"
+    },
+    {
+      "name": "03-partial-order-and-dropped-issues",
+      "patch": "reference/mutants/03-partial-order-and-dropped-issues.patch",
+      "defect": "Migrator omits ticket_legs and silently drops row errors instead of writing migration_issues.",
+      "exit_code": 1,
+      "summary": {
+        "groups": 9,
+        "passed": 130,
+        "failed": 29
+      },
+      "failed_groups": [
+        "legacy_migration_and_resume",
+        "compatibility_and_api",
+        "reconcile",
+        "query_bounds_and_regression",
+        "concurrency"
+      ],
+      "groups": [
+        {
+          "name": "schema_constraints",
+          "passed": 15,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "schema_constraints_extended",
+          "passed": 26,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "legacy_migration_and_resume",
+          "passed": 14,
+          "failed": 8,
+          "sample_failures": [
+            "killed migration leaves no partial order in committed batches | order HW-1001: partial or inconsistent rows ; order HW-1002: partial or inconsistent rows",
+            "isolated bad rows carry exact reason codes | got={}",
+            "all legacy source rows are accounted | legacy=16 migrated=8 issues=0",
+            "migrated orders have complete legs, components and postings | order HW-1001: partial or inconsistent rows ; order HW-1002: partial or inconsistent rows ; order HW-1003: partial or inconsistent rows ; order HW-1004: partial or inconsistent rows ; order HW-1005: partial or inconsistent rows ; order HW-1006: partial or inconsistent rows ; order HW-1101: partial or inconsistent rows ; order HW-1102: partial or inconsistent rows",
+            "migration run records final cursor 16, counts 8/8 and completed status | run={\"cursor\"=>16, \"migrated_count\"=>8, \"issue_count\"=>0, \"status\"=>\"completed\"}"
+          ]
+        },
+        {
+          "name": "compatibility_and_api",
+          "passed": 28,
+          "failed": 9,
+          "sample_failures": [
+            "legacy v0 detail exact golden payload and string amounts | got={\"reference\"=>\"HW-1001\", \"schema_version\"=>0, \"status\"=>\"held\", \"payload\"=>{\"schema_version\"=>0, \"passenger\"=>{\"code\"=>\"P-001\", \"name\"=>\"Avery Quill\"}, \"sailing\"=>{\"code\"=>\"HW-101\", \"route\"=>\"Pier Nine to Lantern Cay\"}, \"ticket\"=>{\"legs\"=>[]}, \"discount\"=>{\"type\"=>\"islander\", \"percent\"=>15}, \"total\"=>\"16.79\", \"status\"=>\"held\"}}",
+            "legacy v1 detail exact golden payload and integer cents | got={\"reference\"=>\"HW-1002\", \"schema_version\"=>1, \"status\"=>\"confirmed\", \"payload\"=>{\"schema_version\"=>1, \"passenger_code\"=>\"P-002\", \"passenger_name\"=>\"Mira Vale\", \"sailing_code\"=>\"HW-101\", \"segments\"=>[], \"discount\"=>{\"kind\"=>\"student\", \"percent\"=>10}, \"currency\"=>\"USD\", \"total_cents\"=>2475, \"status\"=>\"confirmed\"}}",
+            "legacy cancelled v0 keeps original schema and string total | got={\"reference\"=>\"HW-1003\", \"schema_version\"=>0, \"status\"=>\"cancelled\", \"payload\"=>{\"schema_version\"=>0, \"passenger\"=>{\"code\"=>\"P-003\", \"name\"=>\"Juno Fenwick\"}, \"sailing\"=>{\"code\"=>\"HW-101\", \"route\"=>\"Pier Nine to Lantern Cay\"}, \"ticket\"=>{\"legs\"=>[]}, \"discount\"=>{\"type\"=>\"islander\", \"percent\"=>25}, \"total\"=>\"15.38\", \"status\"=>\"cancelled\"}}",
+            "confirm held v0 returns exact contract | status=200 body={\"reference\"=>\"HW-1001\", \"action\"=>\"confirm\", \"status\"=>\"confirmed\", \"operation_id\"=>\"verify-confirm-1\", \"pricing\"=>{\"base_cents\"=>0, \"discount_cents\"=>0, \"total_cents\"=>0, \"refundable_cents\"=>0}, \"refunded_cents\"=>0, \"posting\"=>{\"kind\"=>\"confirm\", \"operation_id\"=>\"verify-confirm-1\", \"amount_cents\"=>1679}, \"replayed\"=>false}",
+            "confirm replay returns replayed true and identical result | status=200 body={\"reference\"=>\"HW-1001\", \"action\"=>\"confirm\", \"status\"=>\"confirmed\", \"operation_id\"=>\"verify-confirm-1\", \"pricing\"=>{\"base_cents\"=>0, \"discount_cents\"=>0, \"total_cents\"=>0, \"refundable_cents\"=>0}, \"refunded_cents\"=>0, \"posting\"=>{\"kind\"=>\"confirm\", \"operation_id\"=>\"verify-confirm-1\", \"amount_cents\"=>1679}, \"replayed\"=>true}"
+          ]
+        },
+        {
+          "name": "reconcile",
+          "passed": 7,
+          "failed": 10,
+          "sample_failures": [
+            "reconcile exits 0 and returns ok true | exit=1 body=rors\":[\"legacy accounting mismatch: total=16 migrated=8 issues=0 unaccounted=[9, 10, 11, 12, 13, 14, 15, 16]\",\"order HW-1001: components do not match legs/discount/total\",\"order HW-1002: components do not match legs/discount/total\",\"order HW-1003: components do not match legs/discount/total\",\"order HW-1004: components do not match legs/discount/total\",\"order HW-1005: components do not match legs/discount/total\",\"order HW-1006: components do not match legs/discount/total\",\"order HW-1101: components do not match legs/discount/total\",\"order HW-1102: components do not match legs/discount/total\"]}",
+            "reconcile reports all five integrity checks true | checks={\"legacy_accounted\"=>false, \"components_match\"=>false, \"posting_integrity\"=>true, \"ledger_matches_orders\"=>true, \"sailings_consistent\"=>true}",
+            "reconcile source accounting is 16 = 8 migrated + 8 isolated | legacy={\"total\"=>16, \"migrated\"=>8, \"issued\"=>0, \"unaccounted\"=>8}",
+            "reconcile issue reasons and counts are exact | issues={\"total\"=>0, \"by_reason\"=>{}}",
+            "reconcile returns to ok after restoring the posting | exit=1"
+          ]
+        },
+        {
+          "name": "capacity_and_zero_total",
+          "passed": 8,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "query_bounds_and_regression",
+          "passed": 9,
+          "failed": 1,
+          "sample_failures": [
+            "booking page still shows confirmed order, total and refundable | status=200"
+          ]
+        },
+        {
+          "name": "concurrency",
+          "passed": 22,
+          "failed": 1,
+          "sample_failures": [
+            "ledger remains reconciled after concurrent confirm and cancel races | exit=1 body= 15, 16]\",\"order HW-1001: components do not match legs/discount/total\",\"order HW-1002: components do not match legs/discount/total\",\"order HW-1003: components do not match legs/discount/total\",\"order HW-1004: components do not match legs/discount/total\",\"order HW-1005: components do not match legs/discount/total\",\"order HW-1006: components do not match legs/discount/total\",\"order HW-1101: components do not match legs/discount/total\",\"order HW-1102: components do not match legs/discount/total\"]}"
+          ]
+        },
+        {
+          "name": "legacy_archive_immutability",
+          "passed": 1,
+          "failed": 0,
+          "sample_failures": []
+        }
+      ],
+      "log": "docs/evidence/ac4/mutants/03-partial-order-and-dropped-issues.log"
+    },
+    {
+      "name": "04-missing-constraints",
+      "patch": "reference/mutants/04-missing-constraints.patch",
+      "defect": "Migration removes database amount/status/version checks and ticket_orders passenger/sailing foreign keys.",
+      "exit_code": 1,
+      "summary": {
+        "groups": 9,
+        "passed": 138,
+        "failed": 21
+      },
+      "failed_groups": [
+        "schema_constraints",
+        "schema_constraints_extended"
+      ],
+      "groups": [
+        {
+          "name": "schema_constraints",
+          "passed": 7,
+          "failed": 8,
+          "sample_failures": [
+            "rejects unknown schema_version in ticket_orders | statement was accepted",
+            "rejects negative money in ticket_orders | statement was accepted",
+            "rejects total drift in ticket_orders | statement was accepted",
+            "rejects invalid status in ticket_orders | statement was accepted",
+            "rejects dangling passenger foreign key | statement was accepted"
+          ]
+        },
+        {
+          "name": "schema_constraints_extended",
+          "passed": 13,
+          "failed": 13,
+          "sample_failures": [
+            "rejects discount_percent above 100 | statement was accepted",
+            "rejects discount_percent below zero | statement was accepted",
+            "rejects empty discount_code | statement was accepted",
+            "rejects non-USD order currency | statement was accepted",
+            "rejects zero leg position | statement was accepted"
+          ]
+        },
+        {
+          "name": "legacy_migration_and_resume",
+          "passed": 22,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "compatibility_and_api",
+          "passed": 37,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "reconcile",
+          "passed": 17,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "capacity_and_zero_total",
+          "passed": 8,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "query_bounds_and_regression",
+          "passed": 10,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "concurrency",
+          "passed": 23,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "legacy_archive_immutability",
+          "passed": 1,
+          "failed": 0,
+          "sample_failures": []
+        }
+      ],
+      "log": "docs/evidence/ac4/mutants/04-missing-constraints.log"
+    },
+    {
+      "name": "05-adapter-wrong-types",
+      "patch": "reference/mutants/05-adapter-wrong-types.patch",
+      "defect": "Legacy v0 adapter emits schema_version 1 and integer fare/total instead of v0 strings.",
+      "exit_code": 1,
+      "summary": {
+        "groups": 9,
+        "passed": 154,
+        "failed": 5
+      },
+      "failed_groups": [
+        "compatibility_and_api"
+      ],
+      "groups": [
+        {
+          "name": "schema_constraints",
+          "passed": 15,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "schema_constraints_extended",
+          "passed": 26,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "legacy_migration_and_resume",
+          "passed": 22,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "compatibility_and_api",
+          "passed": 32,
+          "failed": 5,
+          "sample_failures": [
+            "legacy v0 detail exact golden payload and string amounts | got={\"reference\"=>\"HW-1001\", \"schema_version\"=>0, \"status\"=>\"held\", \"payload\"=>{\"schema_version\"=>1, \"passenger\"=>{\"code\"=>\"P-001\", \"name\"=>\"Avery Quill\"}, \"sailing\"=>{\"code\"=>\"HW-101\", \"route\"=>\"Pier Nine to Lantern Cay\"}, \"ticket\"=>{\"legs\"=>[{\"segment\"=>\"HW-101-01\", \"fare\"=>1250, \"class\"=>\"deck\"}, {\"segment\"=>\"HW-101-02\", \"fare\"=>725, \"class\"=>\"cabin\"}]}, \"discount\"=>{\"type\"=>\"islander\", \"percent\"=>15}, \"total\"=>1679, \"status\"=>\"held\"}}",
+            "legacy cancelled v0 keeps original schema and string total | got={\"reference\"=>\"HW-1003\", \"schema_version\"=>0, \"status\"=>\"cancelled\", \"payload\"=>{\"schema_version\"=>1, \"passenger\"=>{\"code\"=>\"P-003\", \"name\"=>\"Juno Fenwick\"}, \"sailing\"=>{\"code\"=>\"HW-101\", \"route\"=>\"Pier Nine to Lantern Cay\"}, \"ticket\"=>{\"legs\"=>[{\"segment\"=>\"HW-101-01\", \"fare\"=>1500, \"class\"=>\"deck\"}, {\"segment\"=>\"HW-101-02\", \"fare\"=>550, \"class\"=>\"cabin\"}]}, \"discount\"=>{\"type\"=>\"islander\", \"percent\"=>25}, \"total\"=>1538, \"status\"=>\"cancelled\"}}",
+            "old detail api reflects canonical status and keeps v0 types | got={\"reference\"=>\"HW-1001\", \"schema_version\"=>0, \"status\"=>\"confirmed\", \"payload\"=>{\"schema_version\"=>1, \"passenger\"=>{\"code\"=>\"P-001\", \"name\"=>\"Avery Quill\"}, \"sailing\"=>{\"code\"=>\"HW-101\", \"route\"=>\"Pier Nine to Lantern Cay\"}, \"ticket\"=>{\"legs\"=>[{\"segment\"=>\"HW-101-01\", \"fare\"=>1250, \"class\"=>\"deck\"}, {\"segment\"=>\"HW-101-02\", \"fare\"=>725, \"class\"=>\"cabin\"}]}, \"discount\"=>{\"type\"=>\"islander\", \"percent\"=>15}, \"total\"=>1679, \"status\"=>\"confirmed\"}}",
+            "new v0 order returns floor-cent pricing and string payload | status=201 body={\"reference\"=>\"HW-VERIFY-V0\", \"schema_version\"=>0, \"status\"=>\"held\", \"payload\"=>{\"schema_version\"=>1, \"passenger\"=>{\"code\"=>\"P-004\", \"name\"=>\"Rook Marlow\"}, \"sailing\"=>{\"code\"=>\"HW-202\", \"route\"=>\"Willow Pier to Glass Harbor\"}, \"ticket\"=>{\"legs\"=>[{\"segment\"=>\"HW-202-01\", \"fare\"=>1000, \"class\"=>\"deck\"}, {\"segment\"=>\"HW-202-02\", \"fare\"=>1050, \"class\"=>\"cabin\"}]}, \"discount\"=>{\"type\"=>\"islander\", \"percent\"=>25}, \"total\"=>1538, \"status\"=>\"held\"}, \"pricing\"=>{\"base_cents\"=>2050, \"discount_cents\"=>512, \"total_cents\"=>1538, \"refundable_cents\"=>1538}}",
+            "old detail api serves new v0 order in legacy shape | status=200 body={\"reference\"=>\"HW-VERIFY-V0\", \"schema_version\"=>0, \"status\"=>\"held\", \"payload\"=>{\"schema_version\"=>1, \"passenger\"=>{\"code\"=>\"P-004\", \"name\"=>\"Rook Marlow\"}, \"sailing\"=>{\"code\"=>\"HW-202\", \"route\"=>\"Willow Pier to Glass Harbor\"}, \"ticket\"=>{\"legs\"=>[{\"segment\"=>\"HW-202-01\", \"fare\"=>1000, \"class\"=>\"deck\"}, {\"segment\"=>\"HW-202-02\", \"fare\"=>1050, \"class\"=>\"cabin\"}]}, \"discount\"=>{\"type\"=>\"islander\", \"percent\"=>25}, \"total\"=>1538, \"status\"=>\"held\"}}"
+          ]
+        },
+        {
+          "name": "reconcile",
+          "passed": 17,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "capacity_and_zero_total",
+          "passed": 8,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "query_bounds_and_regression",
+          "passed": 10,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "concurrency",
+          "passed": 23,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "legacy_archive_immutability",
+          "passed": 1,
+          "failed": 0,
+          "sample_failures": []
+        }
+      ],
+      "log": "docs/evidence/ac4/mutants/05-adapter-wrong-types.log"
+    },
+    {
+      "name": "06-callback-double-posting",
+      "patch": "reference/mutants/06-callback-double-posting.patch",
+      "defect": "TicketOrder after_update writes a second ledger posting and the one-per-kind partial unique index is removed.",
+      "exit_code": 1,
+      "summary": {
+        "groups": 9,
+        "passed": 132,
+        "failed": 27
+      },
+      "failed_groups": [
+        "schema_constraints",
+        "schema_constraints_extended",
+        "compatibility_and_api",
+        "reconcile",
+        "capacity_and_zero_total",
+        "query_bounds_and_regression",
+        "concurrency"
+      ],
+      "groups": [
+        {
+          "name": "schema_constraints",
+          "passed": 14,
+          "failed": 1,
+          "sample_failures": [
+            "rejects a second confirm posting for one order | statement was accepted"
+          ]
+        },
+        {
+          "name": "schema_constraints_extended",
+          "passed": 25,
+          "failed": 1,
+          "sample_failures": [
+            "rejects duplicate cancel posting for one order | statement was accepted"
+          ]
+        },
+        {
+          "name": "legacy_migration_and_resume",
+          "passed": 22,
+          "failed": 0,
+          "sample_failures": []
+        },
+        {
+          "name": "compatibility_and_api",
+          "passed": 29,
+          "failed": 8,
+          "sample_failures": [
+            "confirm writes one positive posting and confirmed status | status=confirmed postings=2",
+            "confirm replay does not add a posting | postings=2",
+            "rejected second confirm leaves posting count one | postings=2",
+            "cancel writes one negative reversal posting | status=cancelled postings=4",
+            "cancel replay returns replayed true with no new posting | status=200 body={\"reference\"=>\"HW-1001\", \"action\"=>\"cancel\", \"status\"=>\"cancelled\", \"operation_id\"=>\"verify-cancel-1\", \"pricing\"=>{\"base_cents\"=>1975, \"discount_cents\"=>296, \"total_cents\"=>1679, \"refundable_cents\"=>0}, \"refunded_cents\"=>1679, \"posting\"=>{\"kind\"=>\"cancel\", \"operation_id\"=>\"verify-cancel-1\", \"amount_cents\"=>-1679}, \"replayed\"=>true}"
+          ]
+        },
+        {
+          "name": "reconcile",
+          "passed": 8,
+          "failed": 9,
+          "sample_failures": [
+            "reconcile exits 0 and returns ok true | exit=1 body=der HW-1004 (confirmed): postings [[\\\"confirm\\\", 1200], [\\\"confirm\\\", 1200]] expected [[\\\"confirm\\\", 1200]]\",\"order HW-VERIFY-V0 (cancelled): postings [[\\\"cancel\\\", -1538], [\\\"cancel\\\", -1538], [\\\"confirm\\\", 1538], [\\\"confirm\\\", 1538]] expected [[\\\"cancel\\\", -1538], [\\\"confirm\\\", 1538]]\",\"order HW-VERIFY-V0B (confirmed): postings [[\\\"confirm\\\", 1538], [\\\"confirm\\\", 1538]] expected [[\\\"confirm\\\", 1538]]\",\"ledger net 11373 differs from confirmed order total 8635\",\"sailing HW-101: ledger net 5874 expected 4674 or negative seats\",\"sailing HW-202: ledger net 3076 expected 1538 or negative seats\"]}",
+            "reconcile reports all five integrity checks true | checks={\"legacy_accounted\"=>true, \"components_match\"=>true, \"posting_integrity\"=>false, \"ledger_matches_orders\"=>false, \"sailings_consistent\"=>false}",
+            "reconcile posting counts and net are exact | postings={\"total\"=>19, \"confirm_count\"=>13, \"cancel_count\"=>6, \"confirm_cents\"=>21595, \"cancel_cents\"=>-10222, \"net_cents\"=>11373}",
+            "reconcile per-sailing counts, seats and ledger totals are exact and unique | sailings=[{\"id\"=>1, \"code\"=>\"HW-101\", \"held\"=>0, \"confirmed\"=>3, \"cancelled\"=>3, \"seats_used\"=>3, \"remaining_seats\"=>37, \"confirmed_total_cents\"=>4674, \"ledger_net_cents\"=>5874, \"consistent\"=>false}, {\"id\"=>2, \"code\"=>\"HW-102\", \"held\"=>1, \"confirmed\"=>1, \"cancelled\"=>0, \"seats_used\"=>2, \"remaining_seats\"=>30, \"confirmed_total_cents\"=>2423, \"ledger_net_cents\"=>2423, \"consistent\"=>true}, {\"id\"=>3, \"code\"=>\"HW-201\", \"held\"=>1, \"confirmed\"=>0, \"cancelled\"=>0, \"seats_used\"=>1, \"remaining_seats\"=>11, \"confirmed_total_cents\"=>0, \"ledger_net_cents\"=>0, \"consistent\"=>true}, {\"id\"=>4, \"code\"=>\"HW-202\", \"held\"=>0, \"confirmed\"=>1, \"cancelled\"=>1, \"seats_used\"=>1, \"remaining_seats\"=>9, \"confirmed_total_cents\"=>1538, \"ledger_net_cents\"=>3076, \"consistent\"=>false}]",
+            "reconcile returns to ok after restoring the posting | exit=1"
+          ]
+        },
+        {
+          "name": "capacity_and_zero_total",
+          "passed": 7,
+          "failed": 1,
+          "sample_failures": [
+            "zero-total order stores one zero confirm and one zero cancel posting | rows=[[\"cancel\", 0], [\"cancel\", 0], [\"confirm\", 0], [\"confirm\", 0]]"
+          ]
+        },
+        {
+          "name": "query_bounds_and_regression",
+          "passed": 9,
+          "failed": 1,
+          "sample_failures": [
+            "staff settlement shows nine postings and exact net USD 46.74 | status=200 postings=12"
+          ]
+        },
+        {
+          "name": "concurrency",
+          "passed": 17,
+          "failed": 6,
+          "sample_failures": [
+            "concurrent confirm race creates exactly one confirm posting | postings=2",
+            "same-operation confirm race creates exactly one confirm posting | postings=2",
+            "concurrent cancel race creates exactly one reversal posting | postings=4",
+            "same-operation cancel race creates exactly one reversal posting | postings=4",
+            "concurrent confirm versus cancel is serialized with consistent final ledger | confirm={:status=>200, :json=>{\"reference\"=>\"HW-CONC-MIX\", \"action\"=>\"confirm\", \"status\"=>\"confirmed\", \"operation_id\"=>\"mix-confirm\", \"pricing\"=>{\"base_cents\"=>1000, \"discount_cents\"=>0, \"total_cents\"=>1000, \"refundable_cents\"=>1000}, \"refunded_cents\"=>0, \"posting\"=>{\"kind\"=>\"confirm\", \"operation_id\"=>\"mix- cancel={:status=>200, :json=>{\"reference\"=>\"HW-CONC-MIX\", \"action\"=>\"cancel\", \"status\"=>\"cancelled\", \"operation_id\"=>\"mix-cancel\", \"pricing\"=>{\"base_cents\"=>1000, \"discount_cents\"=>0, \"total_cents\"=>1000, \"refundable_cents\"=>0}, \"refunded_cents\"=>1000, \"posting\"=>{\"kind\"=>\"cancel\", \"operation_id\"=>\"mix-can cancel accepted; status=cancelled postings=4"
+          ]
+        },
+        {
+          "name": "legacy_archive_immutability",
+          "passed": 1,
+          "failed": 0,
+          "sample_failures": []
+        }
+      ],
+      "log": "docs/evidence/ac4/mutants/06-callback-double-posting.log"
+    }
+  ]
+}
