@@ -8,7 +8,7 @@ Run from the Docker web container with a fresh, seeded test database (the soluti
 
 ```sh
 docker compose -p harborwren18914 run --rm web bash -lc \
-  "RAILS_ENV=test bin/rails db:drop db:create db:migrate db:seed && bundle exec ruby /verifier/core/run.rb"
+  "RAILS_ENV=test bin/rails db:drop db:create db:migrate db:seed && RAILS_ENV=test bundle exec ruby /verifier/core/run.rb"
 ```
 
 It prints `VERIFIER_SUMMARY`, one `GROUP` line per group, failure detail lines, and a final `VERIFIER_RESULT_JSON:` line; exit code is 0 only when every group passes. Global `HARBORWREN_APP` points at the Rails app directory (set to `/app` in the compose container; the script falls back to `../../starter` when run from the repository).

@@ -17,7 +17,7 @@ To run one mutant:
 git checkout -- starter && git clean -fd starter
 git apply reference/mutants/01-double-pricing.patch
 docker compose -p harborwren18914 run --rm web bash -lc \
-  "RAILS_ENV=test bin/rails db:drop db:create db:migrate db:seed && bundle exec ruby /verifier/core/run.rb"
+  "RAILS_ENV=test bin/rails db:drop db:create db:migrate db:seed && RAILS_ENV=test bundle exec ruby /verifier/core/run.rb"
 git checkout -- starter && git clean -fd starter
 ```
 

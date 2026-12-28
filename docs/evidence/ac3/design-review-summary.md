@@ -29,10 +29,12 @@
 | `TASK.md` | 19,576 | `9ED95CDC8004D0BFBA47E00A2E9673472E225C290C9D5F701EAF48A58D2F396F` |
 | `verifier/core/run.rb` | 88,578 | `D91EB21C6C25469752C02851C043D5299CF354B014CC301F8B0A5A703B6851AC` |
 | `verifier/ui/run.mjs` | 15,635 | `F385F5356AA75CA5B9B5F07D3BEB131E50BF51110EE3F6A91C062162890A79A4` |
-| `README.md` | 13,002 | `E09DABB9F98CA46843E06B4DE62875B2290420D030102B951F8433EA92CB9698` |
-| `verifier/README.md` | 6,032 | `8DE4CF0E0B03F50B0083341AD4BE8079B4D1F9D3C09DBD4E1229C7CCE14AB090` |
+| `README.md` | 13,062 | `29F295A124A8281B14A763F1BF8A9E1302C4E26298C8FF06E2064282F41D83E3` |
+| `verifier/README.md` | 6,047 | `F93221B9406D371951BF30D6C4D0459ACBF20449281C13D9DC8A8D81C0EE580B` |
 
 `TASK.md` 为 200 行；标题恰出现 1 次；旧版的截断/整段重复已修复，正则句完整；L124 的零金额措辞统一为 “negative of `total_cents` (zero when the total is zero)”。
+
+2026-12-29 命令文档修复说明：`README.md`、`verifier/README.md`、`reference/README.md`、`reference/mutants/README.md` 中核心 verifier 的第二条命令已显式补上 `RAILS_ENV=test bundle exec ruby /verifier/core/run.rb`（原先只在前一条 `bin/rails` 前设置，compose 镜像默认 `RAILS_ENV=development` 会串库）。上表 `README.md` 与 `verifier/README.md` 的字节数和哈希已更新；`TASK.md`、`verifier/core/run.rb`、`verifier/ui/run.mjs` 未变，复核结论不变。
 
 ## 3. 核心覆盖矩阵摘要
 

@@ -47,7 +47,7 @@ New-contract verifier on the same untouched starter (must fail):
 
 ```sh
 docker compose -p harborwren18914 run --rm web bash -lc \
-  "RAILS_ENV=test bin/rails db:drop db:create db:migrate db:seed && bundle exec ruby /verifier/core/run.rb"
+  "RAILS_ENV=test bin/rails db:drop db:create db:migrate db:seed && RAILS_ENV=test bundle exec ruby /verifier/core/run.rb"
 ```
 
 Expected: exit 1. The starter lacks the six normalized tables, the confirm/cancel API, the migration/reconcile tasks, capacity admission and the new UI hooks, while its old pages still render. Actual result: **9 groups, 15 passed, 69 failed, exit 1**; see [`docs/evidence/ac1/starter-core.log`](docs/evidence/ac1/starter-core.log).
@@ -68,7 +68,7 @@ docker compose -p harborwren18914 run --rm web bash -lc \
 
 # 2. New-contract core verifier
 docker compose -p harborwren18914 run --rm web bash -lc \
-  "RAILS_ENV=test bin/rails db:drop db:create db:migrate db:seed && bundle exec ruby /verifier/core/run.rb"
+  "RAILS_ENV=test bin/rails db:drop db:create db:migrate db:seed && RAILS_ENV=test bundle exec ruby /verifier/core/run.rb"
 # expected: VERIFIER_SUMMARY groups=9 passed=159 failed=0, exit 0
 
 # 3. UI verifier (uses the development database; reset it first)
@@ -106,7 +106,7 @@ Every mutant is a full patch against the pristine starter and must exit 1 from t
 git checkout -- starter && git clean -fd starter
 git apply reference/mutants/02-migration-not-idempotent.patch
 docker compose -p harborwren18914 run --rm web bash -lc \
-  "RAILS_ENV=test bin/rails db:drop db:create db:migrate db:seed && bundle exec ruby /verifier/core/run.rb"
+  "RAILS_ENV=test bin/rails db:drop db:create db:migrate db:seed && RAILS_ENV=test bundle exec ruby /verifier/core/run.rb"
 # expected: exit 1; see docs/evidence/ac4/mutants/02-migration-not-idempotent.log
 ```
 
@@ -123,7 +123,7 @@ docker compose -p harborwren18914ac2 down -v --remove-orphans
 docker compose -p harborwren18914ac2 build web
 docker compose -p harborwren18914ac2 up -d db
 docker compose -p harborwren18914ac2 run --rm web bash -lc \
-  "RAILS_ENV=test bin/rails db:drop db:create db:migrate db:seed && bundle exec ruby /verifier/core/run.rb"
+  "RAILS_ENV=test bin/rails db:drop db:create db:migrate db:seed && RAILS_ENV=test bundle exec ruby /verifier/core/run.rb"
 ```
 
 Repeat after `down -v` for a second fresh-volume run; the normalized verifier results are identical.
